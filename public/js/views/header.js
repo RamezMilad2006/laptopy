@@ -1,6 +1,6 @@
 import { mountGoogleButton } from '../auth.js';
 import { socialLinks } from '../components/social.js';
-import { ICONS, MARK } from '../icons.js';
+import { GOOGLE_G, ICONS, MARK } from '../icons.js';
 import { $, esc, waLink } from '../utils.js';
 import { isAdmin, state, store } from '../state.js';
 
@@ -14,7 +14,7 @@ export function renderHeader() {
       <div class="hsoc">${socialLinks(['ig', 'tt', 'fb'])}</div>
       <nav class="tabs" id="tabs" aria-label="Main"></nav>
       <div class="hr">
-        <button type="button" class="btn primary" data-action="open-chat">${ICONS.spark} Ask Robin</button>
+        <button type="button" class="btn primary" data-action="open-chat">${ICONS.spark}<span class="ask-t">Ask Robin</span></button>
         <div class="auth" id="auth"></div>
       </div>
     </header>`;
@@ -39,7 +39,8 @@ export function renderAuth() {
       <span class="uname">${esc(u.name)}</span>${u.isAdmin ? '<span class="badge admin">Admin</span>' : ''}
       <button type="button" data-action="signout">Sign out</button>`;
   } else if (state.config.googleClientId) {
-    el.innerHTML = '<div id="gbtn"></div>';
+    // our own good-looking button; Google's real (invisible) button sits on top of it and receives the click
+    el.innerHTML = `<div class="gsign"><span class="gface" aria-hidden="true">${GOOGLE_G}<b>Sign in</b></span><div class="gover" id="gbtn"></div></div>`;
     mountGoogleButton($('#gbtn'));
   } else if (state.config.devAuth) {
     el.innerHTML = '<button type="button" data-action="dev-login">Dev sign in</button>';

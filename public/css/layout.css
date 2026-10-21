@@ -23,15 +23,36 @@
 .tabs button:hover { color: #fff; }
 .tabs button[aria-current='page'] { background: var(--ac-d); color: #fff; }
 .hr { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.auth { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+.auth { display: flex; align-items: center; gap: 8px; min-height: 40px; }
 .auth img { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; }
 .auth .uname { font-size: 13px; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .auth button { padding: 5px 10px; font-size: 12.5px; }
+/* signed in: one tidy pill with avatar, name and sign-out */
+.auth:has(img), .auth:has(.uname) { padding: 3px 4px 3px 4px; background: var(--glass-2); border: 1px solid var(--line); border-radius: 99px; }
+.auth button[data-action='signout'] { min-height: 0; padding: 5px 12px; font-size: 12px; border-radius: 99px; background: #ffffff14; }
+.auth .badge.admin { padding: 2px 8px; font-size: 11px; font-weight: 600; color: #fff; background: var(--ac-d); border-radius: 99px; }
+
+/* Sign in with Google: our own button, Google's real button is invisible on top and takes the click */
+.gsign { position: relative; width: 132px; height: 40px; overflow: hidden; border-radius: 99px; }
+.gface {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 9px;
+  color: #fff; font-size: 13.5px; font-weight: 600; letter-spacing: 0.01em;
+  background: linear-gradient(180deg, #ffffff1f, #ffffff0d); border: 1px solid #ffffff38; border-radius: 99px;
+  box-shadow: inset 0 1px 0 #ffffff1f, 0 4px 14px #0004; transition: background 0.2s, border-color 0.2s, transform 0.15s;
+  pointer-events: none;
+}
+.gface svg { width: 18px; height: 18px; flex: none; padding: 2px; box-sizing: content-box; background: #fff; border-radius: 50%; }
+.gface b { font-weight: 600; }
+.gsign:hover .gface { background: linear-gradient(180deg, #ffffff2e, #ffffff17); border-color: #8fb4ff99; }
+.gsign:active .gface { transform: scale(0.97); }
+.gsign:focus-within .gface { outline: 2px solid var(--ac-2); outline-offset: 2px; }
+.gover { position: absolute; left: 0; top: 0; width: 200px; height: 40px; opacity: 0.001; overflow: hidden; cursor: pointer; }
+.gover iframe, .gover > div { cursor: pointer; }
 @media (max-width: 960px) { .hsoc, .auth .uname { display: none; } }
 
 /* ---------- Hero ---------- */
 .hero {
-  padding: 72px 20px 96px; border-bottom: 1px solid #ffffff10;
+  padding: 72px 20px 64px; border-bottom: 1px solid #ffffff10;
   background:
     radial-gradient(900px 340px at 85% -20%, #4f8cff40, transparent),
     linear-gradient(180deg, #0b183855, #08101f00);

@@ -8,7 +8,7 @@ import { state, store, visibleLaptops } from '../state.js';
 import { heroHTML } from './hero.js';
 import { visitHTML } from './visit.js';
 
-const PAGE = 24;
+const PAGE = 16;
 const EMPTY_FILTERS = () => ({ q: '', type: '', brand: '', sort: '', min: null, max: null });
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const TYPE_LABELS = { Laptop: 'Laptops', Desktop: 'Desktops', Tower: 'Towers' };
@@ -104,14 +104,20 @@ export function shopPage() {
     <div class="sh"><h2>Our devices</h2><p class="mu">Laptops, desktops and towers with full specs and clear prices. Compare models side by side, or ask Robin to pick for you.</p></div>
     <div class="shopw">
       <aside class="side" aria-label="Filters">
-        <h4><label for="search">Search</label></h4>
-        <input id="search" type="search" placeholder="Model, processor, RAM…" value="${esc(state.filters.q)}" data-input="search" autocomplete="off">
-        <h4><label for="sort">Sort by</label></h4>
-        <select id="sort" data-change="sort">
-          <option value="">Featured</option>
-          <option value="asc" ${s === 'asc' ? 'selected' : ''}>Price: low to high</option>
-          <option value="desc" ${s === 'desc' ? 'selected' : ''}>Price: high to low</option>
-        </select>
+        <div class="f2">
+          <div>
+            <h4><label for="search">Search</label></h4>
+            <input id="search" type="search" placeholder="Model, processor, RAM…" value="${esc(state.filters.q)}" data-input="search" autocomplete="off">
+          </div>
+          <div>
+            <h4><label for="sort">Sort by</label></h4>
+            <select id="sort" data-change="sort">
+              <option value="">Featured</option>
+              <option value="asc" ${s === 'asc' ? 'selected' : ''}>Price: low to high</option>
+              <option value="desc" ${s === 'desc' ? 'selected' : ''}>Price: high to low</option>
+            </select>
+          </div>
+        </div>
         ${typePillsHTML()}
         <h4>Brand</h4>
         <div class="pills" id="brands">${brandPillsHTML()}</div>
@@ -125,14 +131,6 @@ export function shopPage() {
         <div class="morebar" id="more">${moreBarHTML(list)}</div>
       </section>
     </div>
-    <section class="steps" aria-labelledby="how-title">
-      <h2 id="how-title">How it works</h2>
-      <div class="sg">
-        <div><em>1</em><b>Tell Robin what you need</b><span>Your budget, usage and preferences, in Arabic or English.</span></div>
-        <div><em>2</em><b>Get matched</b><span>Robin recommends from our real stock and compares models for you.</span></div>
-        <div><em>3</em><b>Order on WhatsApp</b><span>One tap sends your chosen device to our team.</span></div>
-      </div>
-    </section>
     ${visitHTML()}
     <section class="nova">
       <div class="orb" aria-hidden="true">${ROBOT}</div>

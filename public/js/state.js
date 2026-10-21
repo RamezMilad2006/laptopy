@@ -6,7 +6,7 @@ export const state = {
   tab: 'shop', // 'shop' | 'compare' | 'admin' | 'laptop'
   laptopId: null, // which laptop the detail page shows
   filters: { q: '', type: '', brand: '', sort: '', min: null, max: null },
-  shown: 24, // how many cards the catalogue shows ("Show more" adds 24)
+  shown: 16, // how many cards the catalogue shows ("Show more" adds 16)
   invQ: '', // admin inventory filter
   invShown: 40,
   compare: [], // laptop ids, in selection order

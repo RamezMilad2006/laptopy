@@ -5,7 +5,8 @@ import { byId } from './state.js';
 export function startEffects() {
   const root = document.documentElement.style;
   let frame = 0;
-  addEventListener('pointermove', (e) => {
+  const finePointer = matchMedia('(hover: hover) and (pointer: fine)').matches;
+  if (finePointer) addEventListener('pointermove', (e) => {
     if (frame) return;
     frame = requestAnimationFrame(() => {
       root.setProperty('--mx', `${e.clientX}px`);

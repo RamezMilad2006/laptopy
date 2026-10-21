@@ -296,3 +296,37 @@ textarea { resize: vertical; min-height: 90px; }
 .inv-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 12px; }
 .inv-tools input { flex: 1 1 260px; max-width: 420px; }
 .tbl td .mu { font-size: 12px; }
+
+/* ---------- Robin's greeting bubble ---------- */
+.hello {
+  position: fixed; right: 20px; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); z-index: 19;
+  display: flex; align-items: flex-start; max-width: min(300px, calc(100vw - 40px));
+  opacity: 0; visibility: hidden; transform: translateY(10px) scale(0.96); transform-origin: bottom right;
+  transition: opacity 0.3s, transform 0.3s, visibility 0.3s;
+}
+.hello.show { opacity: 1; visibility: visible; transform: none; }
+.hello-body {
+  display: flex; align-items: center; gap: 10px; min-height: 0; padding: 10px 14px 10px 10px; text-align: right;
+  color: var(--navy); background: #fff; border: 0; border-radius: 18px 18px 4px 18px; box-shadow: 0 12px 34px #0007;
+}
+.hello-body::after { display: none; }
+.hello-av { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(135deg, var(--ac-2), var(--ac-d)); }
+.hello-av svg { width: 18px; }
+.hello-text { font-size: 13.5px; font-weight: 600; line-height: 1.5; min-width: 9ch; }
+.hello-text:empty::before { content: '\00a0'; }
+/* three little sound bars: Robin is "speaking" */
+.hello-talk { display: flex; align-items: center; gap: 2px; flex: none; height: 16px; opacity: 0; width: 0; transition: opacity 0.2s, width 0.2s; }
+.hello.talking .hello-talk { opacity: 1; width: 14px; }
+.hello-talk i { width: 3px; height: 100%; border-radius: 2px; background: var(--ac-d); transform: scaleY(0.3); }
+.hello.talking .hello-talk i { animation: talk 0.5s ease-in-out infinite alternate; }
+.hello.talking .hello-talk i:nth-child(2) { animation-delay: 0.15s; }
+.hello.talking .hello-talk i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes talk { to { transform: scaleY(1); } }
+.hello-x {
+  position: absolute; top: -9px; left: -9px; display: grid; place-items: center; width: 22px; height: 22px; min-height: 0; padding: 0;
+  color: #fff; background: #0b1730; border: 1px solid #ffffff44; border-radius: 50%;
+}
+.hello-x svg { width: 11px; height: 11px; }
+@media (pointer: coarse) { .hello-x { min-height: 0; } .hello-body { min-height: 0; } }
+@media (max-width: 520px) { .hello { right: 14px; } .hello-text { font-size: 12.5px; } }
+

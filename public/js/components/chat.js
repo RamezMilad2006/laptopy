@@ -167,7 +167,44 @@ async function send(text) {
   $('#chat-input').focus();
 }
 
+/** The first thing a visitor sees: Robin "talks" in a small bubble above the chat button (once per visit). */
+const HELLO_TEXT = 'أنا روبن وهنا لمساعدتك في اختيار جهازك';
+const HELLO_KEY = 'laptopy-robin-hello';
+let helloTimers = [];
+
+function hideHello() {
+  helloTimers.forEach(clearTimeout);
+  helloTimers = [];
+  const el = $('#hello');
+  if (!el) return;
+  el.classList.remove('show', 'talking');
+  setTimeout(() => el.remove(), 300);
+}
+
+function showHello() {
+  try {
+    if (sessionStorage.getItem(HELLO_KEY)) return;
+    sessionStorage.setItem(HELLO_KEY, '1');
+  } catch { /* private mode: it simply shows again next time */ }
+  if (chat.open || chat.messages.length) return;
+  const el = $('#hello');
+  const text = $('#hello-text');
+  if (!el || !text) return;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.classList.add('show');
+  if (reduce) {
+    text.textContent = HELLO_TEXT;
+  } else {
+    el.classList.add('talking'); // the little sound bars move while the text "is spoken"
+    const letters = Array.from(HELLO_TEXT);
+    letters.forEach((_, i) => helloTimers.push(setTimeout(() => { text.textContent = letters.slice(0, i + 1).join(''); }, 380 + i * 42)));
+    helloTimers.push(setTimeout(() => el.classList.remove('talking'), 380 + letters.length * 42 + 250));
+  }
+  helloTimers.push(setTimeout(hideHello, 9000));
+}
+
 export function openChat() {
+  hideHello();
   chat.open = true;
   $('#panel').classList.add('show', 'anim');
   $('#fab').classList.add('hide');
@@ -196,6 +233,14 @@ export function initChat() {
   const s = store();
   $('#bot').innerHTML = `
     <a class="wfab" href="${esc(waLink(s.whatsapp, 'مرحباً 👋'))}" target="_blank" rel="noopener" aria-label="Chat with the team on WhatsApp">${ICONS.wa}</a>
+    <div class="hello" id="hello" role="status">
+      <button type="button" class="hello-body" data-action="open-chat" aria-label="Chat with Robin">
+        <span class="hello-av">${ROBOT}</span>
+        <span class="hello-talk" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="hello-text" id="hello-text" dir="rtl" lang="ar"></span>
+      </button>
+      <button type="button" class="hello-x" data-action="close-hello" aria-label="Dismiss">${ICONS.close}</button>
+    </div>
     <button type="button" class="fab" id="fab" data-action="open-chat" aria-haspopup="dialog" aria-expanded="false" aria-label="Chat with Robin, our AI laptop expert">
       <span class="pulse"></span>${ROBOT}<span class="tip">Chat with Robin</span>
     </button>
@@ -216,6 +261,8 @@ export function initChat() {
 
   onClick('open-chat', openChat);
   onClick('close-chat', closeChat);
+  onClick('close-hello', hideHello);
+  setTimeout(showHello, 1400);
   onClick('chat-quick', (el) => send(el.dataset.text));
   onSubmit('chat-send', (form) => {
     const input = form.elements.text;

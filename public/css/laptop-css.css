@@ -1,0 +1,63 @@
+/* ---------- Light laptop for phones: pure CSS 3D, only transform / opacity move (no pictures, no WebGL) ---------- */
+/* Every size is a multiple of --u (1% of the laptop area's width), so it scales to any screen. */
+.cl3 { --u: 1cqw; position: absolute; inset: 0; container-type: inline-size; perspective: calc(var(--u) * 150); pointer-events: none; }
+.cl3-shadow { position: absolute; left: 12%; right: 12%; bottom: 13%; height: 14%; background: radial-gradient(closest-side, #000b, transparent); opacity: 0.8; animation: cl3-shadow 3.4s 0.5s cubic-bezier(0.45, 0, 0.2, 1) backwards; }
+.cl3-rig {
+  position: absolute; left: 50%; top: 60%; width: 0; height: 0; transform-style: preserve-3d;
+  transform: rotateX(-23deg) rotateY(-32deg);
+  animation: cl3-rig 4.2s 0.3s cubic-bezier(0.25, 0.6, 0.2, 1) backwards;
+}
+.cl3 [class^='cl3-'], .cl3 [class*=' cl3-'] { backface-visibility: hidden; }
+.cl3-rig, .cl3-base, .cl3-lid { backface-visibility: visible !important; }
+.cl3-base { position: absolute; left: 0; top: 0; transform-style: preserve-3d; }
+
+/* the slab: top, front and the two sides */
+.cl3-top {
+  position: absolute; left: calc(var(--u) * -27); top: calc(var(--u) * -18); width: calc(var(--u) * 54); height: calc(var(--u) * 36);
+  transform: rotateX(90deg); border-radius: calc(var(--u) * 1.6);
+  background: linear-gradient(160deg, #f1f5fd, #b9c4de); box-shadow: inset 0 0 0 calc(var(--u) * 0.25) #ffffff99;
+}
+.cl3-keys {
+  position: absolute; left: 5%; right: 5%; top: 7%; height: 52%; border-radius: calc(var(--u) * 0.8);
+  background-color: #1d2742;
+  background-image:
+    repeating-linear-gradient(90deg, #0a101f 0 calc(var(--u) * 0.35), transparent calc(var(--u) * 0.35) calc(var(--u) * 2.9)),
+    repeating-linear-gradient(0deg, #0a101f 0 calc(var(--u) * 0.35), transparent calc(var(--u) * 0.35) calc(var(--u) * 2.9));
+  box-shadow: 0 0 0 calc(var(--u) * 0.5) #0a101f;
+}
+.cl3-pad { position: absolute; left: 33%; right: 33%; bottom: 8%; height: 22%; border-radius: calc(var(--u) * 1); background: linear-gradient(#cfd8ee, #b3bfdc); box-shadow: inset 0 0 0 calc(var(--u) * 0.2) #8e9bbd; }
+.cl3-front, .cl3-side { position: absolute; background: linear-gradient(#aebad6, #8996b8); }
+.cl3-front { left: calc(var(--u) * -27); top: 0; width: calc(var(--u) * 54); height: calc(var(--u) * 1.6); transform: translateZ(calc(var(--u) * 18)); }
+.cl3-side { top: 0; width: calc(var(--u) * 36); height: calc(var(--u) * 1.6); left: calc(var(--u) * -18); background: linear-gradient(#9aa7c5, #7a88ad); }
+.cl3-side.l { transform: translateX(calc(var(--u) * -27)) rotateY(-90deg); }
+.cl3-side.r { transform: translateX(calc(var(--u) * 27)) rotateY(90deg); }
+
+/* the lid: hinged at the back edge of the base */
+.cl3-lid {
+  position: absolute; left: calc(var(--u) * -27); top: calc(var(--u) * -34); width: calc(var(--u) * 54); height: calc(var(--u) * 34);
+  transform-origin: 50% 100%; transform-style: preserve-3d; will-change: transform;
+  transform: translate3d(0, 0, calc(var(--u) * -18)) rotateX(12deg);
+  animation: cl3-lid 3.4s 0.5s cubic-bezier(0.45, 0, 0.2, 1) backwards;
+}
+.cl3-scr, .cl3-cover { position: absolute; inset: 0; border-radius: calc(var(--u) * 1.8); }
+.cl3-scr { background: #0b1220; padding: calc(var(--u) * 1.6); box-shadow: inset 0 0 0 calc(var(--u) * 0.2) #2b3550; }
+.cl3-glass {
+  position: relative; display: grid; place-content: center; justify-items: center; gap: calc(var(--u) * 1.2); width: 100%; height: 100%;
+  border-radius: calc(var(--u) * 0.8); color: #fff; overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 20%, #2b5bc4, #12275a 60%, #0a1634);
+  animation: cl3-on 1.2s 2.9s ease-out backwards;
+}
+.cl3-glass svg { width: calc(var(--u) * 9); height: calc(var(--u) * 9); }
+.cl3-glass b { font-size: calc(var(--u) * 5.2); font-weight: 700; letter-spacing: -0.04em; line-height: 1; }
+.cl3-glass::after { content: ''; position: absolute; inset: 0; background: linear-gradient(115deg, #ffffff26, transparent 40%); }
+.cl3-cover {
+  transform: rotateY(180deg); display: grid; place-items: center;
+  background: linear-gradient(150deg, #f6f9ff, #b4bfdb); box-shadow: inset 0 0 0 calc(var(--u) * 0.25) #ffffffaa;
+}
+.cl3-cover svg { width: calc(var(--u) * 7); height: calc(var(--u) * 7); opacity: 0.9; }
+
+@keyframes cl3-lid { from { transform: translate3d(0, calc(var(--u) * -0.5), calc(var(--u) * -18)) rotateX(-90deg); } }
+@keyframes cl3-rig { from { transform: rotateX(-34deg) rotateY(-46deg); } }
+@keyframes cl3-on { from { opacity: 0; } }
+@keyframes cl3-shadow { from { opacity: 0.2; transform: scaleX(0.7); } }
+@media (prefers-reduced-motion: reduce) { .cl3 *, .cl3 { animation: none !important; } }
