@@ -1,15 +1,16 @@
 import { api } from './api.js';
 import { devSignIn, initAuth, signOut } from './auth.js';
 import { initChat } from './components/chat.js';
+import { initFloatingActions } from './components/floating-actions.js';
 import { placeLaptop } from './components/laptop3d.js';
 import { syncCompareButtons } from './components/laptopCard.js';
-import { reloadLaptops } from './data.js';
+import { ensureFull, loadCatalogue, loadCompare, loadDevice, reloadLaptops } from './data.js';
 import { startEffects } from './effects.js';
 import { onClick, startEvents } from './events.js';
 import { hooks } from './hooks.js';
 import { MAX_COMPARE, byId, isAdmin, state } from './state.js';
 import { $, esc, toast } from './utils.js';
-import { adminPage, registerAdminHandlers } from './views/admin.js';
+import { modelName } from '/shared/model-name.js';
 import { closeViewer, productPage, registerProductHandlers } from './views/product.js';
 import { comparePage, registerCompareHandlers } from './views/compare.js';
 import { footerHTML } from './views/footer.js';
@@ -27,9 +28,21 @@ const routeFromHash = () => {
   return { tab: TABS.includes(tab) ? tab : 'shop', id: null };
 };
 
+let adminModule = null;
+
+/** The admin panel is a big file nobody but the owner needs: it is downloaded the first time he opens it. */
+async function ensureAdmin() {
+  if (!adminModule) {
+    await ensureFull(); // the inventory lists every device, hidden ones included
+    adminModule = await import('./views/admin.js');
+    adminModule.registerAdminHandlers();
+  }
+  return adminModule;
+}
+
 function pageHTML() {
   if (state.tab === 'compare') return comparePage();
-  if (state.tab === 'admin') return adminPage();
+  if (state.tab === 'admin') return adminModule ? adminModule.adminPage() : '<main class="wrap"><p class="mu">Loading the admin panel…</p></main>';
   if (state.tab === 'laptop') return productPage();
   return shopPage();
 }
@@ -43,10 +56,10 @@ function renderPage({ animate = false } = {}) {
   if (animate) entranceTimer = setTimeout(() => page.classList.remove('pg'), 1800);
   if (state.tab === 'shop') placeLaptop(state.config.store.name);
   const laptop = state.tab === 'laptop' ? byId(state.laptopId) : null;
-  document.title = laptop ? `${laptop.brand} ${laptop.model} – Laptopy` : TITLES[state.tab] ?? TITLES.shop;
+  document.title = laptop ? `${laptop.brand} ${modelName(laptop)} – Laptopy` : TITLES[state.tab] ?? TITLES.shop;
 }
 
-function go({ tab, id = null }) {
+async function go({ tab, id = null }) {
   closeViewer();
   if (tab === 'admin' && !isAdmin()) {
     tab = 'shop';
@@ -54,6 +67,10 @@ function go({ tab, id = null }) {
   }
   state.tab = tab;
   state.laptopId = id;
+  // only the admin inventory needs the whole catalogue; a device page fetches its own device, compare its own few
+  if (tab === 'laptop' && id) await loadDevice(id);
+  else if (tab === 'compare') await loadCompare();
+  else if (tab === 'admin') await ensureAdmin();
   renderTabs();
   renderPage({ animate: true });
   window.scrollTo(0, 0);
@@ -90,6 +107,7 @@ async function refreshAfterAuth() {
   renderAuth();
   renderTabs();
   if (state.tab === 'admin' && !isAdmin()) go({ tab: 'shop' });
+  else if (state.tab === 'admin') ensureAdmin().then(() => renderPage({ animate: false }));
   else renderPage({ animate: false });
 }
 
@@ -105,7 +123,6 @@ function registerHandlers() {
   onClick('dev-login', devSignIn);
   registerShopHandlers();
   registerCompareHandlers();
-  registerAdminHandlers();
   registerProductHandlers();
 }
 
@@ -116,10 +133,11 @@ async function boot() {
   registerHandlers();
 
   try {
-    const [config, me] = await Promise.all([api.config(), api.me()]);
+    // the catalogue page does not depend on the config, so it is fetched alongside it instead of after it:
+    // one round trip less before the first card can be drawn
+    const [config, me] = await Promise.all([api.config(), api.me(), loadCatalogue()]);
     state.config = config;
     state.user = me.user;
-    await reloadLaptops();
   } catch (err) {
     $('#page').innerHTML = `<main class="wrap"><h1>We could not load the store</h1><p class="mu">${esc(err.message)}</p><a class="btn primary" href="/">Try again</a></main>`;
     return;
@@ -128,10 +146,13 @@ async function boot() {
   const first = routeFromHash();
   state.tab = first.tab === 'admin' && !isAdmin() ? 'shop' : first.tab;
   state.laptopId = first.id;
+  if (state.tab === 'laptop' && state.laptopId) await loadDevice(state.laptopId);
+  else if (state.tab === 'compare') await loadCompare();
   renderHeader();
   $('#foot').innerHTML = footerHTML();
   renderPage({ animate: true });
   initChat();
+  initFloatingActions();
   window.addEventListener('hashchange', () => go(routeFromHash()));
   initAuth();
 }

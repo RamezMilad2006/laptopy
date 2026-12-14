@@ -5,9 +5,11 @@ import { state, store, visibleLaptops } from '../state.js';
 export const stepFor = (lo, hi) => (hi - lo > 40000 ? 1000 : 500);
 
 /** [lowest, highest] price in stock, rounded to the slider step. */
-export function priceBounds(laptops = visibleLaptops()) {
-  if (!laptops.length) return [0, 500];
-  const prices = laptops.map((l) => l.price);
+export function priceBounds(laptops = null) {
+  // The slider spans the whole catalogue's prices, which the server sends with the first page.
+  const source = laptops ?? (state.facets ? [{ price: state.facets.priceMin }, { price: state.facets.priceMax }] : visibleLaptops());
+  if (!source.length) return [0, 500];
+  const prices = source.map((l) => l.price);
   const step = stepFor(Math.min(...prices), Math.max(...prices));
   const lo = Math.floor(Math.min(...prices) / step) * step;
   const hi = Math.ceil(Math.max(...prices) / step) * step;

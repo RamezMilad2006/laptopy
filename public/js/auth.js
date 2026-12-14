@@ -52,8 +52,7 @@ export async function initAuth() {
 /** Draws Google's official button into `el` (only once the script is ready). */
 export function mountGoogleButton(el) {
   if (!gisReady || !el) return;
-  // Google draws the real button (required for a secure sign-in); CSS hides it over our own styled button
-  window.google.accounts.id.renderButton(el, { type: 'standard', theme: 'outline', size: 'large', shape: 'pill', text: 'signin', width: 200 });
+  window.google.accounts.id.renderButton(el, { theme: 'filled_black', size: 'medium', shape: 'pill', text: 'signin' });
 }
 
 export async function signOut() {

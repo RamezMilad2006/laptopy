@@ -1,3 +1,4 @@
+import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import helmet from 'helmet';
@@ -18,6 +19,12 @@ export async function createApp({ config, overrides = {} }) {
   app.disable('x-powered-by');
   if (config.trustProxy) app.set('trust proxy', 1);
 
+  // gzip for everything except the Robin chat stream, which must arrive chunk by chunk
+  app.use(
+    compression({
+      filter: (req, res) => (res.getHeader('Content-Type') === 'text/event-stream' ? false : compression.filter(req, res)),
+    }),
+  );
   app.use(
     helmet({
       contentSecurityPolicy: {

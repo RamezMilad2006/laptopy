@@ -1,0 +1,147 @@
+import { hasDedicatedGpu, matchModelsLoose, ramOf, stockMatches } from './stock-query.js';
+
+/**
+ * Which slice of the catalogue goes into Robin's prompt.
+ *
+ * Sending all 918 configurations with every message costs roughly 40k input tokens, which burns a free-tier
+ * key in a few dozen questions and makes every reply slower. Instead the customer's own message decides what
+ * Robin sees: the configurations that match the budget and specs they mentioned, the model they named, or a
+ * spread across the price range when they asked nothing specific. The full catalogue still drives the summary
+ * line (how many devices, which brands, what prices) and the rule-based advisor, so nothing is lost.
+ */
+
+/** How many configurations the model sees at most. Enough to choose from, small enough to stay cheap. */
+export const PROMPT_STOCK_LIMIT = 18;
+
+/** Cards that make a laptop a gaming machine; a Quadro/Pro card is dedicated but not for games. */
+const GAMING_GPU = /rtx|gtx|radeon\s*rx|arc\s*a\d|\brx\s*\d/i;
+
+const USES = [
+  {
+    id: 'gaming',
+    test: /جيمنج|جيمنق|جيمز|العاب|ألعاب|لعب|gaming|gamer|game|fps|pubg|valorant|fifa/i,
+    want: (l) => GAMING_GPU.test(l.gpu ?? ''),
+  },
+  {
+    id: 'engineering',
+    test: /هندسة|engineering|\bcad\b|solidworks|revit|matlab|ميكانيكا|مدني|معمار|mechanical|civil/i,
+    want: (l) => hasDedicatedGpu(l.gpu) && ramOf(l) >= 16,
+  },
+  {
+    id: 'design',
+    test: /تصميم|مونتاج|فوتوشوب|ادوبي|design|editing|editor|photoshop|premiere|illustrator|render|3d|autocad/i,
+    want: (l) => hasDedicatedGpu(l.gpu) || ramOf(l) >= 16,
+  },
+  { id: 'office', test: /شغل|مكتب|اكسل|اوفيس|أوفيس|office|work|business|excel|محاسب|accounting/i, want: (l) => ramOf(l) >= 8 },
+  { id: 'programming', test: /برمجة|مبرمج|كود|programming|developer|coding|code|software/i, want: (l) => ramOf(l) >= 16 },
+  { id: 'study', test: /جامعة|دراسة|مذاكرة|طالب|مدرسة|كلية|study|student|school|college|university|browsing|internet/i, want: (l) => l.price <= 15000 },
+];
+
+const useOf = (text) => USES.find((u) => u.test.test(text)) ?? null;
+
+/** The cheapest configuration of each model, so a shortlist covers models rather than one model's variants. */
+function onePerModel(list) {
+  const seen = new Map();
+  for (const l of [...list].sort((a, b) => a.price - b.price)) {
+    const key = `${l.brand}|${l.model}|${l.type ?? 'Laptop'}`;
+    if (!seen.has(key)) seen.set(key, l);
+  }
+  return [...seen.values()];
+}
+
+/** A spread across the price range: cheapest, middle and premium, so "what do you have?" still gets real rows. */
+function spread(list, limit) {
+  const models = onePerModel(list).sort((a, b) => a.price - b.price);
+  if (models.length <= limit) return models;
+  const out = [];
+  const step = (models.length - 1) / (limit - 1);
+  for (let i = 0; i < limit; i += 1) out.push(models[Math.round(i * step)]);
+  return [...new Map(out.map((l) => [l.id, l])).values()];
+}
+
+/** Higher is a better fit for what the customer said: the use they named, then room inside their budget. */
+function fitScore(l, { use, range }) {
+  let score = 0;
+  if (use && use.want(l)) score += 5;
+  if (range.max && l.price <= range.max) score += 3;
+  if (range.max) score -= (range.max - l.price) / (range.max * 4); // cheapest machine that still fits wins ties
+  return score;
+}
+
+/**
+ * @returns {{ items: object[], reason: string, asked: string }} the configurations to put in the prompt, ordered
+ *          best-fit first, plus a short note (used in logs and tests) describing why those were chosen.
+ */
+export function retrieveStock({ laptops, customer = '', limit = PROMPT_STOCK_LIMIT }) {
+  if (!laptops.length) return { items: [], reason: 'empty catalogue', asked: '' };
+
+  const picked = new Map();
+  const reasons = [];
+  const add = (rows, why, max = limit) => {
+    let added = 0;
+    for (const l of rows) {
+      if (picked.size >= limit || added >= max) break;
+      if (picked.has(l.id)) continue;
+      picked.set(l.id, l);
+      added += 1;
+    }
+    if (added) reasons.push(`${why} (${added})`);
+  };
+
+  // 1. a device the customer named, verbatim ("do you have the ZBook 15 G5?")
+  const named = matchModelsLoose(customer, laptops);
+  if (named.length) add(onePerModel(named).sort((a, b) => a.price - b.price), 'named model', 6);
+
+  // 2. the budget and specs they mentioned
+  const { range, specs, matches } = stockMatches(customer, laptops);
+  const asked = [
+    range.min || range.max ? 'price' : '',
+    specs.ram ? 'ram' : '',
+    specs.storage ? 'storage' : '',
+    specs.cpu ? 'cpu' : '',
+    specs.brand ? 'brand' : '',
+    specs.gpu ? 'gpu' : '',
+  ].filter(Boolean);
+  const budget = Boolean(range.min || range.max);
+  if (asked.length && matches.length) {
+    add(onePerModel(matches).sort((a, b) => a.price - b.price), `matches the ${asked.join('/')}`, 12);
+  }
+
+  // 3. the use they described (gaming, design, programming, study) decides the shortlist: only machines that
+  //    actually suit it, so a workstation card is never offered for gaming just because it is cheap
+  const use = useOf(customer);
+  const inBudget = (l) => !budget || (l.price <= (range.max || Infinity) && l.price >= (range.min || 0));
+  const useFit = use ? laptops.filter((l) => use.want(l) && inBudget(l)) : [];
+  if (useFit.length) {
+    picked.clear();
+    reasons.length = 0;
+    add(onePerModel(useFit).sort((a, b) => a.price - b.price), `fits "${use.id}"`, 8);
+    // fewer than three that suit it: top up with the cheapest machines inside the budget so Robin still has
+    // three real options to choose between
+    if (picked.size < 4) {
+      add(onePerModel(laptops.filter(inBudget)).sort((a, b) => a.price - b.price), 'inside the budget', 4);
+    }
+  }
+
+  // 4. no use named, or nothing suits it: a spread over the price range. A named model already answers the
+  //    question, so it is not diluted with alternatives unless it turned out not to exist in the stock.
+  if (!useFit.length && (!asked.length || !matches.length) && !named.length) {
+    const cap = asked.length ? limit : Math.min(limit, 12);
+    add(spread(asked.length ? matches : laptops, cap), asked.length ? 'also inside the budget' : 'spread over the price range');
+  }
+
+  // 5. nothing inside the budget at all: the nearest options above it, so Robin can say what the next step up costs
+  if (budget && !matches.length) {
+    add([...laptops].sort((a, b) => a.price - b.price).slice(0, 4), 'nothing inside the budget, nearest options');
+  }
+  // 6. a very narrow filter that still left almost nothing: widen, but never past a budget the customer set
+  if (!use && !named.length && picked.size < Math.min(6, laptops.length) && !budget) add(spread(laptops, limit), 'widened to the catalogue');
+
+  const items = [...picked.values()]
+    .map((l) => ({ l, score: fitScore(l, { use, range }) }))
+    .sort((a, b) => b.score - a.score || a.l.price - b.l.price)
+    .slice(0, limit)
+    .map(({ l }) => l);
+
+  return { items, reason: reasons.join(', ') || 'default', asked: asked.join('/') };
+}

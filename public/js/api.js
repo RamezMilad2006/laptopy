@@ -40,6 +40,17 @@ export const api = {
   devLogin: (email) => request('/api/auth/dev-login', { method: 'POST', body: { email } }),
   logout: () => request('/api/auth/logout', { method: 'POST' }),
   laptops: ({ all = false } = {}) => request(`/api/laptops${all ? '?all=1' : ''}`),
+  /** One catalogue page, filtered and sorted by the server. */
+  laptopsPage: ({ limit = 24, offset = 0, filters = {} } = {}) => {
+    const p = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    const map = { q: 'search', type: 'type', brand: 'brand', ram: 'ram', storage: 'storage', cpu: 'processor', sort: 'sort', min: 'min', max: 'max' };
+    for (const [key, param] of Object.entries(map)) {
+      const value = filters[key];
+      if (value !== '' && value !== null && value !== undefined) p.set(param, String(value));
+    }
+    return request(`/api/laptops?${p.toString()}`);
+  },
+  laptop: (id) => request(`/api/laptops/${encodeURIComponent(id)}`),
   createLaptop: (data) => request('/api/laptops', { method: 'POST', body: data }),
   updateLaptop: (id, data) => request(`/api/laptops/${encodeURIComponent(id)}`, { method: 'PATCH', body: data }),
   deleteLaptop: (id) => request(`/api/laptops/${encodeURIComponent(id)}`, { method: 'DELETE' }),

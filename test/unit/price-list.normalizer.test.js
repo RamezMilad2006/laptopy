@@ -105,18 +105,18 @@ describe('specifications from the price list', () => {
 });
 
 describe('the starting catalogue (seed/laptops.seed.json)', () => {
-  it('has the 241 products of the price list and every one is valid', async () => {
+  it('has the 918 Al-Sahaba configurations and every one is valid', async () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
     const seed = JSON.parse(await fs.readFile(path.join(root, 'seed', 'laptops.seed.json'), 'utf8'));
-    assert.equal(seed.length, 241);
-    assert.equal(seed.filter((l) => l.type === 'Laptop').length, 212);
-    assert.equal(seed.filter((l) => l.type === 'Desktop').length, 22);
-    assert.equal(seed.filter((l) => l.type === 'Tower').length, 7);
-    assert.equal(new Set(seed.map((l) => l.id)).size, 241, 'unique ids');
+    assert.equal(seed.length, 918);
+    assert.equal(seed.filter((l) => l.type === 'Laptop').length, 918);
+    assert.equal(new Set(seed.map((l) => l.id)).size, 918, 'unique ids');
+    const photos = seed.filter((l) => l.images.length > 0);
+    assert.equal(photos.length, 836, 'the devices with a photo set have their photos on every configuration');
     for (const l of seed) {
       const result = laptopCreateSchema.safeParse(l);
       assert.ok(result.success, `${l.brand} ${l.model}: ${result.error?.issues[0]?.message}`);
-      assert.match(l.photosUrl, /^https:\/\/www\.google\.com\/search\?tbm=isch&q=%22/, `${l.brand} ${l.model} has an exact-name photo search`);
+      for (const src of l.images) assert.match(src, /^\/uploads\/d\d+-\d+\.webp$/, `${l.brand} ${l.model}: ${src}`);
     }
   });
 });

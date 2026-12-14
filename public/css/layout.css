@@ -23,36 +23,15 @@
 .tabs button:hover { color: #fff; }
 .tabs button[aria-current='page'] { background: var(--ac-d); color: #fff; }
 .hr { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.auth { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.auth { display: flex; align-items: center; gap: 8px; min-height: 36px; }
 .auth img { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; }
 .auth .uname { font-size: 13px; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .auth button { padding: 5px 10px; font-size: 12.5px; }
-/* signed in: one tidy pill with avatar, name and sign-out */
-.auth:has(img), .auth:has(.uname) { padding: 3px 4px 3px 4px; background: var(--glass-2); border: 1px solid var(--line); border-radius: 99px; }
-.auth button[data-action='signout'] { min-height: 0; padding: 5px 12px; font-size: 12px; border-radius: 99px; background: #ffffff14; }
-.auth .badge.admin { padding: 2px 8px; font-size: 11px; font-weight: 600; color: #fff; background: var(--ac-d); border-radius: 99px; }
-
-/* Sign in with Google: our own button, Google's real button is invisible on top and takes the click */
-.gsign { position: relative; width: 132px; height: 40px; overflow: hidden; border-radius: 99px; }
-.gface {
-  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 9px;
-  color: #fff; font-size: 13.5px; font-weight: 600; letter-spacing: 0.01em;
-  background: linear-gradient(180deg, #ffffff1f, #ffffff0d); border: 1px solid #ffffff38; border-radius: 99px;
-  box-shadow: inset 0 1px 0 #ffffff1f, 0 4px 14px #0004; transition: background 0.2s, border-color 0.2s, transform 0.15s;
-  pointer-events: none;
-}
-.gface svg { width: 18px; height: 18px; flex: none; padding: 2px; box-sizing: content-box; background: #fff; border-radius: 50%; }
-.gface b { font-weight: 600; }
-.gsign:hover .gface { background: linear-gradient(180deg, #ffffff2e, #ffffff17); border-color: #8fb4ff99; }
-.gsign:active .gface { transform: scale(0.97); }
-.gsign:focus-within .gface { outline: 2px solid var(--ac-2); outline-offset: 2px; }
-.gover { position: absolute; left: 0; top: 0; width: 200px; height: 40px; opacity: 0.001; overflow: hidden; cursor: pointer; }
-.gover iframe, .gover > div { cursor: pointer; }
 @media (max-width: 960px) { .hsoc, .auth .uname { display: none; } }
 
 /* ---------- Hero ---------- */
 .hero {
-  padding: 72px 20px 64px; border-bottom: 1px solid #ffffff10;
+  padding: 72px 20px 96px; border-bottom: 1px solid #ffffff10;
   background:
     radial-gradient(900px 340px at 85% -20%, #4f8cff40, transparent),
     linear-gradient(180deg, #0b183855, #08101f00);
@@ -91,29 +70,59 @@
 
 /* ---------- Catalogue ---------- */
 main.wrap { padding-top: 40px; padding-bottom: 20px; }
-.mq {
-  overflow: hidden; margin: 0 0 26px; padding: 12px 0; border-block: 1px solid var(--line);
-  -webkit-mask: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
-  mask: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
-}
-.mq > div { display: flex; align-items: center; gap: 28px; width: max-content; }
-.mq span { font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--mu); font-size: 14px; }
-.mq i { color: var(--ac); font-style: normal; font-size: 10px; }
-.mq:hover > div { animation-play-state: paused; }
 
 .sh { margin-bottom: 18px; }
+
+/* The visible search bar above the catalogue: one slim row, its own line, so it never competes with the cards. */
+.qbar { position: relative; display: flex; align-items: center; margin: 0 0 12px; }
+.qbar input { width: 100%; height: 40px; padding: 0 40px 0 14px; font-size: 14px; color: var(--tx); background: var(--glass); border: 1px solid var(--line); border-radius: 12px; }
+.qbar input::placeholder { color: var(--mu); }
+.qbar input:focus { outline: none; border-color: var(--ac); }
+.qbar .qclear { position: absolute; right: 6px; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; color: var(--mu); background: transparent; border: 0; border-radius: 50%; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity 0.15s; }
+.qbar .qclear svg { width: 14px; height: 14px; }
+.qbar input:not(:placeholder-shown) ~ .qclear { opacity: 1; pointer-events: auto; }
+.qbar .qclear:hover { color: var(--tx); background: var(--line); }
+.qbar input::-webkit-search-cancel-button { display: none; }
 .sh h2 { font-size: 28px; margin-bottom: 4px; }
 
 .shopw { display: grid; grid-template-columns: 250px 1fr; gap: 26px; align-items: start; }
 .side { position: sticky; top: 90px; padding: 16px; background: var(--glass); border: 1px solid var(--line); border-radius: var(--radius); backdrop-filter: blur(14px); }
 .side h4 { margin: 14px 0 8px; font-size: 12px; font-weight: 600; color: var(--mu); }
-.side h4:first-child { margin-top: 0; }
+.side h4:first-child, .side-body > h4:first-child { margin-top: 0; }
 .side .pills { display: flex; flex-direction: column; gap: 6px; }
+
+/* ---------- the filter panel opens and closes ---------- */
+.ftog { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 9px 12px; margin-bottom: 12px; font-size: 13px; font-weight: 600; color: var(--tx); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.ftog:hover { border-color: var(--ac); }
+.ftog svg { width: 16px; height: 16px; vertical-align: -3px; }
+.ftog .chev svg { transition: transform 0.25s; }
+.side.closed .ftog { margin-bottom: 0; }
+.side.closed .ftog .chev svg { transform: rotate(90deg); }
+.side.closed .side-body { display: none; }
+.side .fcnt { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; font-size: 11px; color: var(--bg); background: var(--ac); border-radius: 99px; }
+
+/* ---------- filter groups: each one opens and closes, so a phone shows a short panel ---------- */
+.fgroup { border-top: 1px solid var(--line); }
+.fgroup:first-of-type { border-top: 0; }
+.fgroup > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 0; font-size: 12px; font-weight: 600; color: var(--mu); cursor: pointer; list-style: none; }
+.fgroup > summary::-webkit-details-marker { display: none; }
+.fgroup > summary::after { content: ''; width: 7px; height: 7px; flex: none; margin: 0 2px 4px 0; border-right: 1.5px solid var(--mu); border-bottom: 1.5px solid var(--mu); transform: rotate(45deg); transition: transform 0.2s; }
+.fgroup[open] > summary { color: var(--tx); }
+.fgroup[open] > summary::after { transform: rotate(225deg); margin-bottom: 0; margin-top: 4px; }
+.fgroup-b { padding-bottom: 12px; }
+.fgroup:last-of-type .fgroup-b { padding-bottom: 0; }
+
+
+
 .cnt { margin-bottom: 14px; font-size: 13px; color: var(--mu); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
 .empty { grid-column: 1 / -1; padding: 40px 16px; text-align: center; color: var(--mu); }
 @media (max-width: 860px) {
   .shopw { grid-template-columns: 1fr; }
+  .sh { margin-bottom: 6px; } /* pays for the search row, so the first card barely moves */
+  .sh p { margin-bottom: 8px; }
+  .qbar { margin-bottom: 8px; }
+  .qbar input { height: 36px; font-size: 13.5px; }
   .side { position: static; }
   .side .pills { flex-direction: row; flex-wrap: wrap; }
 }
@@ -178,3 +187,5 @@ main.wrap { padding-top: 40px; padding-bottom: 20px; }
   .ann { font-size: 12px; }
   .hero { padding-top: 40px; padding-bottom: 70px; }
 }
+
+

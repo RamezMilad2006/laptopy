@@ -4,7 +4,9 @@ import { laptopArt } from '../components/laptopArt.js';
 import { onClick } from '../events.js';
 import { ICONS } from '../icons.js';
 import { $, $$, esc, money } from '../utils.js';
-import { byId, state, store, visibleLaptops } from '../state.js';
+import { findLaptop, state, store } from '../state.js';
+import { modelName } from '/shared/model-name.js';
+import { CONDITION, WARRANTY_FULL, WARRANTY_SHORT } from '../store-facts.js';
 
 /** Specifications grouped like a shop's product page; empty values are left out. */
 const GROUPS = [
@@ -16,7 +18,7 @@ const GROUPS = [
   ['Warranty', [['warranty', 'Warranty']]],
 ];
 
-export const currentLaptop = () => byId(state.laptopId);
+export const currentLaptop = () => findLaptop(state.laptopId);
 
 function notFoundHTML() {
   return `<main class="wrap"><div class="sec"><h2>We could not find this device</h2>
@@ -41,25 +43,26 @@ function galleryHTML(l) {
 
 function specsHTML(l) {
   const groups = GROUPS.map(([title, rows]) => {
-    const filled = rows.filter(([key]) => l[key]);
+    // the warranty is the same on every device, so that row is always shown even though the field is empty
+    const filled = rows.filter(([key]) => l[key] || key === 'warranty');
     return filled.length
-      ? `<section class="sg2"><h3>${title}</h3><dl>${filled.map(([key, label]) => `<div><dt>${label}</dt><dd>${esc(l[key])}</dd></div>`).join('')}</dl></section>`
+      ? `<section class="sg2"><h3>${title}</h3><dl>${filled.map(([key, label]) => `<div><dt>${label}</dt><dd>${esc(l[key] || WARRANTY_FULL)}</dd></div>`).join('')}</dl></section>`
       : '';
   }).join('');
   return `<section class="specs" aria-labelledby="specs-title"><h2 id="specs-title">Full specifications</h2><div class="specgrid">${groups}</div></section>`;
 }
 
-/** The same model sold with other specs / at other prices (very common with used and refurbished stock). */
+/** The same model sold with other specs / at other prices (very common with imported stock). */
 function variantsHTML(l) {
   const cur = store().currency;
-  const others = visibleLaptops().filter((x) => x.id !== l.id && x.brand === l.brand && x.model === l.model && x.type === l.type);
+  const others = (state.nearby ?? []).filter((x) => x.id !== l.id && x.brand === l.brand && x.model === l.model && x.type === l.type);
   if (!others.length) return '';
-  return `<section class="variants" aria-labelledby="var-title"><h2 id="var-title">Other versions of the ${esc(l.brand)} ${esc(l.model)}</h2>
+  return `<section class="variants" aria-labelledby="var-title"><h2 id="var-title">Other versions of the ${esc(l.brand)} ${esc(modelName(l))}</h2>
     <ul>${others.map((x) => `<li><a href="#laptop/${encodeURIComponent(x.id)}"><span>${esc([x.cpu, x.ram, x.storage, x.gpu].filter(Boolean).join(' · '))}</span><b>${money(x.price, cur)}</b></a></li>`).join('')}</ul></section>`;
 }
 
 function similarHTML(l) {
-  const all = visibleLaptops();
+  const all = state.nearby ?? [];
   const others = all
     .filter((x) => x.id !== l.id && !(x.brand === l.brand && x.model === l.model))
     .sort((a, b) => (b.brand === l.brand) - (a.brand === l.brand) || Math.abs(a.price - l.price) - Math.abs(b.price - l.price))
@@ -81,10 +84,11 @@ export function productPage() {
       ${galleryHTML(l)}
       <section class="info" aria-labelledby="pd-title">
         <p class="eyebrow">${esc(l.brand)}${l.type && l.type !== 'Laptop' ? ` · ${esc(l.type)}` : ''}</p>
-        <h1 id="pd-title">${esc(l.model)}</h1>
+        <h1 id="pd-title">${esc(modelName(l))}</h1>
         ${l.notes ? `<p class="lead2">${esc(l.notes)}</p>` : ''}
         <div class="chips">${[l.cpu, l.ram, l.storage, l.screen, l.gpu].filter(Boolean).map((v) => `<span>${esc(v)}</span>`).join('')}</div>
         <div class="pd-price">${money(l.price, cur)}</div>
+        <div class="pd-facts"><span class="pill cond">${esc(CONDITION)}</span><span class="pill">${esc(WARRANTY_SHORT)}</span></div>
         <p class="stock ${hidden ? 'off' : ''}">${hidden ? 'Hidden from customers (admin preview)' : 'In stock at our Giza store'}</p>
         <div class="buy">
           ${orderLinkHTML(l, 'btn wa big', 'Order on WhatsApp')}

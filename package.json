@@ -13,11 +13,14 @@
     "dev": "node --watch server.js",
     "test": "node --test --test-reporter=spec \"test/**/*.test.js\"",
     "build:scene": "esbuild assets-src/laptop-scene/main.js --bundle --minify --format=esm --target=es2022 --outfile=public/vendor/laptop-scene.js --legal-comments=none",
-    "build:seed": "node scripts/build-seed.mjs docs/laptopy_price_list.xlsx"
+    "build:seed": "node scripts/build-seed.mjs docs/laptopy_price_list.xlsx",
+    "build:zip": "node scripts/build-zip.mjs",
+    "seed:photos": "node scripts/seed-photos.mjs"
   },
   "license": "UNLICENSED",
   "dependencies": {
     "@anthropic-ai/sdk": "^0.133.0",
+    "compression": "^1.8.2",
     "cookie-parser": "^1.4.7",
     "dotenv": "^18.0.7",
     "exceljs": "^4.4.0",
@@ -27,6 +30,7 @@
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
     "pg": "^8.13.0",
+    "sharp": "^0.35.6",
     "zod": "^4.6.5"
   },
   "overrides": {

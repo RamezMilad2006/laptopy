@@ -38,17 +38,31 @@
 .rs { width: 100%; margin-top: 14px; font-size: 13px; }
 
 /* ---------- Laptop card ---------- */
+/* ---------- one internal rhythm in every card ----------
+   The title, the note and the spec tiles size naturally, and the flexible space of a card collects in the
+   single gap between "Quick specs" and the price: the grid stretches every card in a row to the same height
+   and `.card .foot` carries margin-top: auto. That puts the price, Compare, Order and View details on the
+   same line in every card of a row without reserving empty bands under the title. The trailing block is the
+   same in every card (price + Compare, Order, View details); "View photos" sits above the price, so a card
+   that has it cannot push its own price up out of line. */
 .card { display: flex; flex-direction: column; overflow: hidden; background: var(--glass); border: 1px solid var(--line); border-radius: var(--radius); backdrop-filter: blur(14px); transition: transform 0.3s, box-shadow 0.3s; }
 .card:hover { transform: translateY(-6px); box-shadow: 0 20px 44px #0008, 0 0 0 1px #4f8cff66; }
 .card > :not(.pic) { margin-left: 16px; margin-right: 16px; }
-.pic { position: relative; display: grid; place-items: center; height: 165px; border-bottom: 1px solid var(--line); background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--ac) 16%, var(--surface)), var(--surface)); }
+/* The photo panel is one white surface spanning the card edge to edge. The product photos have a white
+   background, so on the old dark panel each one looked like a floating white patch with dark strips at its
+   sides; on white the photo and the panel are the same surface and the device simply sits centred in it. */
+.pic { position: relative; display: grid; place-items: center; height: 165px; overflow: hidden; border-bottom: 1px solid var(--line); background: #fff; }
 .pic svg { width: 78%; transition: transform 0.4s; }
-.pic img { width: 100%; height: 100%; object-fit: contain; padding: 14px; transition: transform 0.4s; }
+/* the photo fills the picture box exactly, so it can never paint over the title below it */
+.pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 18px 12px 12px; transition: transform 0.4s; }
 .card:hover .pic svg, .card:hover .pic img { transform: scale(1.08) rotate(-2deg); }
 .br { position: absolute; top: 10px; left: 10px; padding: 3px 10px; font-size: 11px; font-weight: 600; background: var(--surface); border: 1px solid var(--line); border-radius: 99px; }
 .tag { padding: 2px 8px; font-size: 11px; font-weight: 600; background: #d1fae5; color: #065f46; border-radius: 99px; }
 .pic .tag { position: absolute; top: 10px; right: 10px; }
-.nm { margin-top: 12px; font-size: 17px; }
+/* condition mark: bottom-right of the photo, so it never moves the brand, the price or the title */
+.pic .cond { position: absolute; right: 10px; bottom: 10px; padding: 3px 9px; font-size: 10.5px; font-weight: 600; background: #dbeafe; color: #1e3a8a; border-radius: 99px; }
+/* the title has its own row under the photo, on the card background, with room for two lines */
+.nm { margin-top: 14px; font-size: 17px; line-height: 1.35; }
 .card > .mu { margin-top: 2px; margin-bottom: 10px; }
 .k4 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
 .k4 > div { padding: 8px 10px; font-size: 12.5px; font-weight: 500; background: var(--bg); border-radius: 10px; }
@@ -59,6 +73,8 @@ summary { cursor: pointer; margin-bottom: 6px; color: var(--ac-2); font-weight: 
 .sp b { color: var(--mu); font-weight: 500; }
 .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; margin-bottom: 10px; }
 .price { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; color: var(--ac-2); }
+.foot .pr { display: flex; flex-direction: column; gap: 2px; }
+.wrn { font-size: 11px; line-height: 1.3; color: var(--mu); }
 .cmpb { border-radius: 12px; font-weight: 600; }
 .cmpb.on { background: var(--ac-d); border-color: var(--ac-d); color: #fff; }
 .wab { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 16px; padding: 10px; font-size: 14px; font-weight: 600; color: #fff; text-decoration: none; background: var(--wa); border-radius: 12px; }
@@ -68,9 +84,18 @@ summary { cursor: pointer; margin-bottom: 6px; color: var(--ac-2); font-weight: 
 .sec { margin-bottom: 14px; }
 .sec h2 { margin-bottom: 4px; font-size: 26px; }
 .tw { overflow-x: auto; }
+/* The label column and the value columns are variables, so a phone can shrink both instead of scrolling
+   the second device half off the screen. compare.js writes the grid with these two values. */
+.cg { --lw: 130px; --cw: 170px; }
 .cg { display: grid; width: 100%; overflow: hidden; background: var(--glass); border: 1px solid var(--line); border-radius: var(--radius); backdrop-filter: blur(14px); }
 .cg .cl, .cg .cc, .cg .ch { padding: 14px 12px; border-bottom: 1px solid var(--line); }
 .cl { position: sticky; left: 0; z-index: 1; display: flex; flex-direction: column; justify-content: center; font-size: 13px; font-weight: 600; background: var(--surface); }
+@media (max-width: 480px) {
+  .cg { --lw: 88px; --cw: 128px; }
+  .cg .cl, .cg .cc, .cg .ch { padding: 10px 8px; }
+  .cl { font-size: 12px; }
+  .cc { font-size: 12px; }
+}
 .cl small { font-size: 11px; font-weight: 400; color: var(--mu); }
 .ch { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; background: linear-gradient(180deg, color-mix(in srgb, var(--ac) 9%, var(--surface)), var(--surface)); }
 .ch.top { box-shadow: inset 0 0 0 2px var(--ac), 0 0 28px color-mix(in srgb, var(--ac) 35%, transparent); }
@@ -117,7 +142,8 @@ summary { cursor: pointer; margin-bottom: 6px; color: var(--ac-2); font-weight: 
 .m.a { background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
 .m .note { margin-top: 6px; font-size: 11px; color: var(--mu); }
 .dots i { display: inline-block; width: 7px; height: 7px; margin: 0 2px; border-radius: 50%; background: var(--mu); }
-.qk { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.qk { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.qk button { max-width: 100%; min-height: 34px; padding: 6px 10px; font-size: 12px; text-align: left; white-space: normal; line-height: 1.3; }
 .qk button { font-size: 13px; color: var(--ac-2); border-color: var(--ac); border-radius: 99px; }
 .mini { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin-top: 8px; padding: 8px 10px; font-size: 13px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; }
 .mini .acts { display: flex; gap: 6px; }
@@ -189,7 +215,11 @@ summary { cursor: pointer; margin-bottom: 6px; color: var(--ac-2); font-weight: 
 }
 .m .en { margin-top: 6px; color: var(--mu); font-size: 13px; }
 /* equal-height cards: price + buttons always sit at the bottom of the card */
-.card .foot { margin-top: auto; padding-top: 12px; }
+/* the price row is one column: the price, then Compare, then Order, then View details - the same in every
+   card. Side by side, a price a few pixels wider pushed Compare onto a second line and shifted Order down. */
+.card .foot { display: grid; grid-template-columns: 1fr; justify-items: start; gap: 6px; margin-top: auto; padding-top: 12px; }
+.card .foot .price { white-space: nowrap; }
+.card .foot .cmpb { justify-self: start; white-space: nowrap; }
 .card details { margin-bottom: 4px; }
 
 /* ---------- Cards open the detail page ---------- */
@@ -227,6 +257,10 @@ summary { cursor: pointer; margin-bottom: 6px; color: var(--ac-2); font-weight: 
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .chips span { padding: 4px 12px; font-size: 12.5px; background: var(--glass); border: 1px solid var(--line); border-radius: 99px; }
 .pd-price { margin-top: 8px; font-size: clamp(28px, 4vw, 38px); font-weight: 700; letter-spacing: -0.03em; color: var(--ac-2); }
+.pd-facts { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+.pill { padding: 4px 11px; font-size: 12.5px; font-weight: 600; border: 1px solid var(--line); border-radius: 99px; background: var(--glass-2); }
+.pill.cond { background: #dbeafe; color: #1e3a8a; border-color: transparent; }
+.pd-facts .pill { margin: 0; }
 .stock { margin: 4px 0 16px; font-size: 13.5px; color: #34d399; }
 .stock.off { color: #fca5a5; }
 .buy { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
@@ -279,6 +313,7 @@ textarea { resize: vertical; min-height: 90px; }
 
 /* ---------- "View photos" link, device type, cards with many variants ---------- */
 .cl2 { display: grid; grid-template-columns: 0.85fr 1.15fr; gap: 8px; margin-bottom: 12px; }
+.cl2.one { grid-template-columns: 1fr; }
 .cl2 .wab { margin: 0; padding: 9px 8px; font-size: 13px; }
 .photos, .photos-btn { white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 8px; font-size: 13px; font-weight: 600; color: var(--ac-2); text-decoration: none; border: 1px solid #4f8cff66; border-radius: 12px; background: transparent; transition: background 0.25s, transform 0.15s; }
 .photos:hover, .photos-btn:hover { background: #4f8cff22; }
@@ -297,36 +332,80 @@ textarea { resize: vertical; min-height: 90px; }
 .inv-tools input { flex: 1 1 260px; max-width: 420px; }
 .tbl td .mu { font-size: 12px; }
 
-/* ---------- Robin's greeting bubble ---------- */
-.hello {
-  position: fixed; right: 20px; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); z-index: 19;
-  display: flex; align-items: flex-start; max-width: min(300px, calc(100vw - 40px));
-  opacity: 0; visibility: hidden; transform: translateY(10px) scale(0.96); transform-origin: bottom right;
-  transition: opacity 0.3s, transform 0.3s, visibility 0.3s;
+/* ---------- phones: two cards per row (320px and up) ---------- */
+@media (max-width: 860px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .card { min-width: 0; }
+  .card > :not(.pic) { margin-left: 10px; margin-right: 10px; }
+  .pic { height: 118px; }
+  /* leave the top strip free so the brand chip and Best price badge never sit on the product photo */
+  .pic img { padding: 20px 10px 10px; }
+  .pic svg { width: 66%; margin-top: 14px; }
+  .br { top: 6px; left: 6px; padding: 2px 7px; font-size: 10px; max-width: 54%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pic .tag { top: 6px; right: 6px; padding: 2px 6px; font-size: 9px; }
+  .pic .cond { right: 6px; bottom: 6px; padding: 2px 6px; font-size: 9px; }
+  .wrn { font-size: 10px; }
+  /* the whole model name is shown: no ellipsis, the card grows instead of cutting the title */
+  .nm { margin-top: 9px; font-size: 12.5px; line-height: 1.3; overflow-wrap: anywhere; }
+  .card > .mu { margin-top: 1px; margin-bottom: 7px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .k4 { gap: 5px; margin-bottom: 7px; }
+  /* min-width:0 + wrapping so a long spec value never pushes the chip past the card edge at 320px */
+  .k4 > div { padding: 5px 6px; font-size: 10.5px; line-height: 1.25; border-radius: 8px; min-width: 0; overflow-wrap: break-word; }
+  /* the two longest values get a full-width row of their own, so a resolution "(2560x1440)" or a CPU name
+     "i5-6440HQ" is never split across lines - at 44px a half-width chip has to break inside the number */
+  .k4 > .disp, .k4 > .cpu { grid-column: 1 / -1; }
+  .k4 span { font-size: 10px; }
+  /* the label is a block; the last word of the value must stay whole */
+  .k4 > div span.nw { display: inline; font-size: inherit; font-weight: inherit; color: inherit; white-space: nowrap; }
+  details { font-size: 11.5px; }
+  .sp { font-size: 11px; }
+  .foot { gap: 6px; margin-top: 7px; margin-bottom: 7px; }
+  .price { font-size: 15px; }
+  .card .cmpb { padding: 5px 8px; font-size: 10.5px; }
+  .cl2 { grid-template-columns: 1fr; gap: 6px; margin-bottom: 9px; }
+  .cl2 .wab { margin: 0; padding: 10px 6px; min-height: 44px; font-size: 12.5px; }
+  .photos { padding: 8px 6px; font-size: 11px; }
+  .more { font-size: 11px; }
 }
-.hello.show { opacity: 1; visibility: visible; transform: none; }
-.hello-body {
-  display: flex; align-items: center; gap: 10px; min-height: 0; padding: 10px 14px 10px 10px; text-align: right;
-  color: var(--navy); background: #fff; border: 0; border-radius: 18px 18px 4px 18px; box-shadow: 0 12px 34px #0007;
-}
-.hello-body::after { display: none; }
-.hello-av { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(135deg, var(--ac-2), var(--ac-d)); }
-.hello-av svg { width: 18px; }
-.hello-text { font-size: 13.5px; font-weight: 600; line-height: 1.5; min-width: 9ch; }
-.hello-text:empty::before { content: '\00a0'; }
-/* three little sound bars: Robin is "speaking" */
-.hello-talk { display: flex; align-items: center; gap: 2px; flex: none; height: 16px; opacity: 0; width: 0; transition: opacity 0.2s, width 0.2s; }
-.hello.talking .hello-talk { opacity: 1; width: 14px; }
-.hello-talk i { width: 3px; height: 100%; border-radius: 2px; background: var(--ac-d); transform: scaleY(0.3); }
-.hello.talking .hello-talk i { animation: talk 0.5s ease-in-out infinite alternate; }
-.hello.talking .hello-talk i:nth-child(2) { animation-delay: 0.15s; }
-.hello.talking .hello-talk i:nth-child(3) { animation-delay: 0.3s; }
-@keyframes talk { to { transform: scaleY(1); } }
-.hello-x {
-  position: absolute; top: -9px; left: -9px; display: grid; place-items: center; width: 22px; height: 22px; min-height: 0; padding: 0;
-  color: #fff; background: #0b1730; border: 1px solid #ffffff44; border-radius: 50%;
-}
-.hello-x svg { width: 11px; height: 11px; }
-@media (pointer: coarse) { .hello-x { min-height: 0; } .hello-body { min-height: 0; } }
-@media (max-width: 520px) { .hello { right: 14px; } .hello-text { font-size: 12.5px; } }
 
+@media (max-width: 380px) {
+  .pic { height: 104px; }
+  .nm { font-size: 11.5px; line-height: 1.28; }
+  .k4 > div { padding: 4px 5px; font-size: 10px; }
+  .price { font-size: 14px; }
+  .cl2 .wab { font-size: 12px; padding: 10px 4px; min-height: 44px; }
+  .photos { font-size: 10.5px; }
+}
+
+/* ---------- "View photos" sits above the price row ----------
+   It belongs to the 82 configurations that have no photo of their own. Below the Order button it made the
+   trailing block taller on exactly those cards, which pushed their price up out of line with the card next
+   to them; above the price row the footer is identical in every card and the price stays aligned. */
+.photosrow { display: flex; margin-bottom: 10px; }
+
+/* ---------- phones: the floating WhatsApp and Robin buttons ----------
+   At 58-60px with 20px offsets they covered product names in the two-column grid. On phones they are now
+   46px circles in the corners, and the catalogue keeps a strip of padding at the bottom so the last row can
+   always be scrolled clear of them. Still well above the 44px minimum touch target. */
+@media (max-width: 480px) {
+  .fab, .wfab { bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
+  .fab { right: 14px; width: 46px; height: 46px; padding: 0; gap: 0; justify-content: center; border-radius: 50%; }
+  .fab svg { width: 22px; height: 22px; }
+  .wfab { left: 14px; width: 46px; height: 46px; }
+  .wfab svg { width: 22px; height: 22px; }
+  .grid { padding-bottom: 56px; }
+}
+
+/* ---------- the floating buttons never sit on text ----------
+   Hidden while the hero or the filter panel is on screen (the hero has its own WhatsApp and Chat buttons, and
+   the filter panel is dense text), ghosted while the page is scrolling, full strength when the visitor stops.
+   See public/js/components/floating-actions.js. */
+.fab, .wfab { transition: opacity 0.25s ease, transform 0.25s ease; }
+body.fabs-ghost .fab, body.fabs-ghost .wfab { opacity: 0.2; transform: scale(0.86); }
+body.fabs-away .fab, body.fabs-away .wfab { opacity: 0; transform: scale(0.8); pointer-events: none; }
+/* a card sits under the button: dim it so the product name and price stay readable, and pull it towards the
+   screen edge so less of the card is covered */
+body.fabs-over-card .fab, body.fabs-over-card .wfab { opacity: 0.55; }
+body.fabs-over-card .fab { right: 10px; }
+body.fabs-over-card .wfab { left: 10px; }
+@media (prefers-reduced-motion: reduce) { .fab, .wfab { transition: none; } }

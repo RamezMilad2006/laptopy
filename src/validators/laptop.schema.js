@@ -4,6 +4,9 @@ export const MAX_IMAGES = 10;
 /** Photos uploaded through the admin panel live at /uploads/<safe-file-name>. */
 export const LOCAL_IMAGE = /^\/uploads\/[A-Za-z0-9._-]+\.(?:jpg|png|webp)$/;
 
+const text = (max) => z.string().trim().min(1, 'This field is required').max(max, `Maximum ${max} characters`);
+const optionalText = (max) => z.string().trim().max(max, `Maximum ${max} characters`);
+
 const isHttps = (value) => {
   try {
     return new URL(value).protocol === 'https:';
@@ -11,9 +14,6 @@ const isHttps = (value) => {
     return false;
   }
 };
-
-const text = (max) => z.string().trim().min(1, 'This field is required').max(max, `Maximum ${max} characters`);
-const optionalText = (max) => z.string().trim().max(max, `Maximum ${max} characters`);
 
 const imageRef = z
   .string()
@@ -25,7 +25,7 @@ export const TYPES = ['Laptop', 'Desktop', 'Tower'];
 
 const shape = {
   brand: text(40),
-  model: text(80),
+  model: text(120),
   price: z.coerce.number('Price must be a number').positive('Price must be greater than 0').max(100_000_000),
   cpu: text(80),
   ram: text(40),
@@ -64,7 +64,6 @@ export const LAPTOP_DEFAULTS = Object.freeze({
   screen: '',
   battery: '',
   weight: '',
-  photosUrl: '',
   gpu: '',
   notes: '',
   description: '',
@@ -73,5 +72,6 @@ export const LAPTOP_DEFAULTS = Object.freeze({
   ports: '',
   warranty: '',
   images: [],
+  photosUrl: '',
   inStock: true,
 });

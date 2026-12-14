@@ -5,10 +5,9 @@ import { onClick } from '../events.js';
 import { hooks } from '../hooks.js';
 import { ICONS, ROBOT } from '../icons.js';
 import { $, esc, money, richText } from '../utils.js';
-import { byId, state, store } from '../state.js';
+import { findLaptop, state, store } from '../state.js';
+import { modelName } from '/shared/model-name.js';
 
-const LABEL_WIDTH = 130;
-const COL_MIN = 170;
 
 function verdictHTML({ text, mode }) {
   const badge = mode === 'ai' ? 'AI' : 'Quick summary';
@@ -16,7 +15,7 @@ function verdictHTML({ text, mode }) {
 }
 
 export function comparePage() {
-  const list = state.compare.map(byId).filter(Boolean);
+  const list = state.compare.map(findLaptop).filter(Boolean);
   if (list.length < 2) {
     return `<main class="wrap"><div class="sec"><h2>Compare devices</h2></div>
       <p class="mu">Pick at least 2 devices to compare them side by side.</p>
@@ -25,15 +24,15 @@ export function comparePage() {
 
   const cur = store().currency;
   const { rows, scores, top } = compareLaptops(list);
-  const cols = `${LABEL_WIDTH}px repeat(${list.length}, minmax(${COL_MIN}px, 1fr))`;
+  const cols = `var(--lw) repeat(${list.length}, minmax(var(--cw), 1fr))`;
 
   const heads = list
     .map(
       (l, i) => `<div class="ch ${scores[i] === top ? 'top' : ''}" style="--i:${i}">
-        <button type="button" class="rm" data-action="toggle-compare" data-id="${esc(l.id)}" aria-label="Remove ${esc(l.brand)} ${esc(l.model)} from comparison">${ICONS.close}</button>
+        <button type="button" class="rm" data-action="toggle-compare" data-id="${esc(l.id)}" aria-label="Remove ${esc(l.brand)} ${esc(modelName(l))} from comparison">${ICONS.close}</button>
         ${scores[i] === top ? '<span class="bo">Best overall</span>' : ''}
         <div class="ca">${laptopVisual(l)}</div>
-        <a class="nmlink" href="#laptop/${encodeURIComponent(l.id)}"><b>${esc(l.brand)} ${esc(l.model)}</b></a>
+        <a class="nmlink" href="#laptop/${encodeURIComponent(l.id)}"><b>${esc(l.brand)} ${esc(modelName(l))}</b></a>
         <div class="ring" style="--p:${scores[i]}" role="img" aria-label="Overall score ${scores[i]} out of 100"><span>${scores[i]}</span></div>
         <small>Overall score</small>
       </div>`,
@@ -67,7 +66,7 @@ export function comparePage() {
   const v = state.verdict;
   return `<main class="wrap">
     <div class="sec"><h2>Compare devices</h2><p class="mu">The best value in each row is highlighted. Bars show each laptop relative to the best one.</p></div>
-    <div class="tw"><div class="cg" style="grid-template-columns:${cols};min-width:${LABEL_WIDTH + list.length * COL_MIN}px" role="table" aria-label="Laptop comparison">
+    <div class="tw"><div class="cg" style="grid-template-columns:${cols};min-width:calc(var(--lw) + ${list.length} * var(--cw))" role="table" aria-label="Laptop comparison">
       <div class="cl"></div>${heads}${metricRows}${textRows}
     </div></div>
     <div class="actions">

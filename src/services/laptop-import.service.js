@@ -6,7 +6,6 @@ import { normalizePriceListRow, normalizeType, photosSearchUrl } from './price-l
 
 const MAX_ROWS = 2000;
 const PREVIEW_ROWS = 60;
-const GOOGLE_IMAGES = 'https://www.google.com/search?tbm=isch';
 
 /**
  * The columns of the Excel sheet. `labels` are the header names we accept (English and Arabic,
@@ -14,7 +13,7 @@ const GOOGLE_IMAGES = 'https://www.google.com/search?tbm=isch';
  * `required` columns must exist; Brand is also required unless the sheet is in the owner's "price list" format
  * (no Brand column), where it is detected from the model name.
  */
-const COLUMNS = [
+export const COLUMNS = [
   { key: 'type', title: 'Type', labels: ['type', 'النوع'], example: ['Laptop', 'Desktop'] },
   { key: 'brand', title: 'Brand', labels: ['brand', 'company', 'الماركة', 'ماركة', 'الشركة'], example: ['Lenovo', 'HP'] },
   { key: 'model', title: 'Model', required: true, labels: ['model', 'name', 'الموديل', 'الاسم', 'اسم الجهاز'], example: ['IdeaPad Slim 3', 'EliteDesk 800 G4'] },
@@ -32,7 +31,7 @@ const COLUMNS = [
   { key: 'color', title: 'Color', labels: ['color', 'colour', 'اللون'], example: ['Grey', 'Black'] },
   { key: 'ports', title: 'Ports', labels: ['ports', 'المنافذ'], example: ['2x USB-A, 1x USB-C, HDMI', ''] },
   { key: 'warranty', title: 'Warranty', labels: ['warranty', 'الضمان'], example: ['1 year', ''] },
-  // "Photo" / "Photos": a link to pictures (the owner's sheet has "View photos" hyperlinks) OR a list of image links
+  // "Photo" / "Photos": the device photo links (https:// links or the site's own /uploads/ links)
   { key: 'images', title: 'Images', labels: ['images', 'image', 'photos', 'photo', 'الصور', 'صورة', 'روابط الصور'], example: ['https://example.com/photo1.jpg https://example.com/photo2.jpg', ''] },
   { key: 'photosUrl', title: 'Photos link', labels: ['photos link', 'photoslink', 'photo link', 'photourl', 'رابط الصور'], example: ['', ''] },
   { key: 'inStock', title: 'In stock', labels: ['instock', 'in stock', 'available', 'stock', 'متاح', 'متوفر', 'الحالة'], example: ['yes', 'yes'] },
@@ -72,6 +71,7 @@ function parseInStock(text) {
 
 const cellText = (cell) => String(cell?.text ?? '').trim();
 const isHttps = (v) => /^https:\/\/\S+$/i.test(v);
+const GOOGLE_IMAGES = 'https://www.google.com/search?tbm=isch';
 
 /** Loads the first sheet of an .xlsx or .csv file into a worksheet. */
 async function loadSheet(buffer) {
@@ -150,10 +150,13 @@ export class LaptopImportService {
         const cell = row.getCell(col);
         const text = cellText(cell);
         if (key === 'images') {
-          // "View photos" with a hyperlink = a link to pictures; otherwise a list of image links
+          // keep the photo links only: https:// links and the site's own /uploads/ photos
           const link = typeof cell.hyperlink === 'string' ? cell.hyperlink : '';
-          if (link && !/\bhttps:\/\/\S+\.(?:jpe?g|png|webp)\b/i.test(text)) raw.photosUrl = link;
-          else if (text) raw.images = text;
+          const found = text.match(/https:\/\/\S+\.(?:jpe?g|png|webp)|\/uploads\/[A-Za-z0-9._-]+\.(?:jpg|png|webp)/gi) ?? [];
+          if (found.length) raw.images = found.join(' ');
+          else if (link && /\.(?:jpe?g|png|webp)(?:\?|$)/i.test(link)) raw.images = link;
+          // a "View photos" hyperlink that is not a picture: the link opened by the button
+          else if (link && isHttps(link)) raw.photosUrl = link;
           continue;
         }
         if (text === '') continue;
@@ -175,7 +178,7 @@ export class LaptopImportService {
       if (!clean.brand) problems.push('Brand: could not tell the brand from the model name (add a Brand column)');
       const sheetLink = rawIn.photosUrl;
       data = { ...data, ...clean };
-      // a picture link typed by the owner wins; the old Google searches built from the typed names are replaced
+      // a link typed by the owner wins over the Google search built from the typed name
       if (sheetLink && isHttps(sheetLink) && !sheetLink.startsWith(GOOGLE_IMAGES)) data.photosUrl = sheetLink;
       if (rawIn.notes && clean.notes) data.notes = `${rawIn.notes}. ${clean.notes}`;
     } else if (data.type !== undefined) {
@@ -362,7 +365,7 @@ export class LaptopImportService {
       brand: 'Brand, e.g. Lenovo (الماركة). If your sheet has no Brand column, the brand is detected from the model name',
       model: 'Model name (الموديل). The same model with different CPU / RAM / storage = different variants (each row is one variant)',
       price: 'Number only, e.g. 18500 (السعر)',
-      images: 'Photo FILE links starting with https:// ending in .jpg/.png/.webp, separated by a space (الصور). A "View photos" hyperlink is used as the photos link',
+      images: "Photo links separated by a space: https:// links ending in .jpg/.png/.webp, or the site's own /uploads/ photos (الصور)",
       photosUrl: 'A link opened by the "View photos" button. Empty = a Google Images search for the exact product name',
       inStock: 'yes / no (نعم / لا). Empty = keep as is; new laptops default to yes (متاح)',
     };

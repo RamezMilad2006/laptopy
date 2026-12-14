@@ -56,7 +56,7 @@ describe('laptop photos', () => {
 
   it('removes a photo (and its file)', async () => {
     const { laptop } = await (await post(admin, 's4', JPEG)).json();
-    const file = path.join(s.config.uploadsDir, path.basename(laptop.images[0]));
+    const file = path.join(s.uploadsDir, path.basename(laptop.images[0]));
     await fs.access(file);
     const res = await s.request('/api/laptops/s4/images/0', { method: 'DELETE', cookie: admin });
     assert.equal(res.status, 200);
@@ -67,7 +67,7 @@ describe('laptop photos', () => {
 
   it('keeps photo links given by the admin and deletes the files of dropped photos', async () => {
     const { laptop } = await (await post(admin, 's5', JPEG)).json();
-    const file = path.join(s.config.uploadsDir, path.basename(laptop.images[0]));
+    const file = path.join(s.uploadsDir, path.basename(laptop.images[0]));
     const patch = await s.request('/api/laptops/s5', { method: 'PATCH', cookie: admin, body: { images: ['https://example.com/photo.jpg'] } });
     assert.deepEqual(patch.json.laptop.images, ['https://example.com/photo.jpg']);
     await assert.rejects(fs.access(file));
@@ -77,7 +77,7 @@ describe('laptop photos', () => {
 
   it('deletes the photos of a deleted laptop', async () => {
     const { laptop } = await (await post(admin, 's2', PNG, 'image/png')).json();
-    const file = path.join(s.config.uploadsDir, path.basename(laptop.images[0]));
+    const file = path.join(s.uploadsDir, path.basename(laptop.images[0]));
     await fs.access(file);
     assert.equal((await s.request('/api/laptops/s2', { method: 'DELETE', cookie: admin })).status, 204);
     await assert.rejects(fs.access(file));

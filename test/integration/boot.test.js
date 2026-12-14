@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import fs from 'node:fs/promises';
-import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import net from 'node:net';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -17,54 +15,45 @@ const freePort = () =>
     });
   });
 
-async function waitFor(url, ms = 8000) {
-  const end = Date.now() + ms;
-  while (Date.now() < end) {
-    try {
-      const res = await fetch(url);
-      if (res.ok) return res;
-    } catch { /* not up yet */ }
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  throw new Error(`${url} did not come up`);
-}
-
-describe('real server entry point (node server.js)', () => {
-  it('starts, serves the site and the API, and shuts down cleanly', async () => {
-    const port = await freePort();
-    const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'laptopy-boot-'));
+/** Runs `node server.js` and resolves with its exit code and output. */
+function runServer(env, ms = 25000) {
+  return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ['server.js'], {
       cwd: root,
-      env: { ...process.env, NODE_ENV: 'development', PORT: String(port), DATA_DIR: dataDir, GOOGLE_CLIENT_ID: '', ANTHROPIC_API_KEY: '', DEV_AUTH: 'false' },
-      stdio: 'ignore',
+      env: { ...process.env, NODE_ENV: 'development', GOOGLE_CLIENT_ID: '', ANTHROPIC_API_KEY: '', DEV_AUTH: 'false', ...env },
+      stdio: ['ignore', 'pipe', 'pipe'],
     });
-    try {
-      const base = `http://127.0.0.1:${port}`;
-      assert.equal((await waitFor(`${base}/healthz`)).status, 200);
+    let out = '';
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      reject(new Error(`server.js did not exit within ${ms}ms; output so far:\n${out}`));
+    }, ms);
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { out += d; });
+    child.once('exit', (code) => {
+      clearTimeout(timer);
+      resolve({ code, out });
+    });
+  });
+}
 
-      const html = await (await fetch(base)).text();
-      assert.match(html, /<title>Laptopy/);
+describe('the app has one store: PostgreSQL', () => {
+  it('refuses to start when DATABASE_URL is missing, and says why', async () => {
+    const port = await freePort();
+    const { code, out } = await runServer({ PORT: String(port), DATABASE_URL: '' });
+    assert.notEqual(code, 0, 'the process must exit with a failure, not boot on a local file');
+    assert.match(out, /DATABASE_URL is required/);
+    assert.match(out, /no local-file fallback/);
+  });
 
-      const csp = (await fetch(base)).headers.get('content-security-policy');
-      assert.match(csp, /script-src 'self' https:\/\/accounts\.google\.com\/gsi\/client/);
-      assert.ok(!/unsafe-eval|script-src[^;]*unsafe-inline/.test(csp), 'scripts must not allow inline/eval');
-
-      const laptops = await (await fetch(`${base}/api/laptops`)).json();
-      assert.equal(laptops.laptops.length, 241, 'the real starting catalogue (from the owner\'s price list) is served');
-
-      // front-end modules and the shared specs file are served with the right type
-      const spec = await fetch(`${base}/shared/specs.js`);
-      assert.match(spec.headers.get('content-type'), /javascript/);
-      assert.equal((await fetch(`${base}/js/main.js`)).status, 200);
-
-      // the 3D laptop bundle and its still-picture fallback
-      const scene = await fetch(`${base}/vendor/laptop-scene.js`);
-      assert.equal(scene.status, 200);
-      assert.match(scene.headers.get('content-type'), /javascript/);
-      assert.equal((await fetch(`${base}/assets/laptop-poster.webp`)).status, 200);
-    } finally {
-      child.kill('SIGTERM');
-      await new Promise((resolve) => child.once('exit', resolve));
-    }
+  it('fails loudly when DATABASE_URL points at no database, instead of falling back', async () => {
+    const port = await freePort();
+    const { code, out } = await runServer({
+      PORT: String(port),
+      DATABASE_URL: 'postgres://laptopy:laptopy@127.0.0.1:59999/nothing',
+      PGCONNECT_TIMEOUT: '3',
+    });
+    assert.notEqual(code, 0, 'a broken database connection must stop the boot, not serve a stale catalogue');
+    assert.doesNotMatch(out, /918/);
   });
 });

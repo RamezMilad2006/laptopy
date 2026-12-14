@@ -7,7 +7,7 @@
 @keyframes grow { from { width: 0; } }
 @keyframes pop { from { opacity: 0; transform: scale(0.4); } }
 @keyframes ring { 0% { box-shadow: 0 0 0 0 #4f8cff99; } 70%, 100% { box-shadow: 0 0 0 16px #4f8cff00; } }
-@keyframes marquee { to { transform: translateX(-50%); } }
+ }
 @keyframes blink { 50% { transform: translateY(-4px); opacity: 0.4; } }
 @keyframes panel { from { opacity: 0; transform: translateY(16px) scale(0.98); } }
 @keyframes bubble { from { opacity: 0; transform: translateY(10px) scale(0.92); } }
@@ -17,7 +17,6 @@
 .bgfx i { animation: drift 22s ease-in-out infinite alternate; }
 .bgfx b { animation: float 16s ease-in-out infinite; }
 .bgfx b.b2 { animation-delay: -8s; }
-.mq > div { animation: marquee 26s linear infinite; }
 .fl.a { animation: float 5s ease-in-out infinite; }
 .fl.b { animation: float 6s ease-in-out -2s infinite; }
 .pin { animation: bob 2s ease-in-out infinite; }
@@ -27,7 +26,6 @@
 .pulse { animation: ring 2.2s infinite; }
 
 /* page entrance: runs only when the person navigates, never on every update */
-.pg .hero .hi > div, .pg .feat div, .pg .steps, .pg .visit, .pg .nova, .pg .side, .pg .mq, .pg .sec, .pg .adm > * { animation: rise 0.7s both; }
 .pg .hero .hi > div:nth-child(2) { animation-delay: 0.15s; }
 .pg .feat div:nth-child(2) { animation-delay: 0.1s; }
 .pg .feat div:nth-child(3) { animation-delay: 0.2s; }
@@ -64,4 +62,3 @@ button:not(.fab):not(.rm), .btn, .so, .wab { position: relative; overflow: hidde
 .pg .product > *, .pg .crumbs { animation: rise 0.6s both; }
 .pg .gal { animation-delay: 0.05s; }
 .rep { animation: rise 0.4s both; }
-

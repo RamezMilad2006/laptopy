@@ -4,6 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from '../../src/app.js';
 import { loadConfig } from '../../src/config/index.js';
+import { FileImageStorage } from './file-image-storage.js';
+import { FileLaptopRepository } from './file-laptop.repository.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 /** The tests start from five small sample laptops (not from the real catalogue in seed/). */
@@ -23,15 +25,30 @@ const IDENTITIES = {
   [TOKENS.unverified]: { sub: 'g3', email: 'ramezmilab@gmail.com', emailVerified: false, name: 'Fake', picture: '' },
 };
 
-/** Boots the real app on a random port with fake Google + (optional) fake AI provider. */
-export async function startServer({ provider = null, env = {}, rateLimits = { multiplier: 1000 } } = {}) {
-  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'laptopy-test-'));
+/**
+ * Boots the real app on a random port with fake Google + (optional) fake AI provider.
+ *
+ * The application itself has exactly one store (PostgreSQL) and refuses to start without DATABASE_URL, so the
+ * tests pass their own JSON-file repository and file image storage through `overrides` - the same seam the
+ * container uses for anything with side effects. Nothing in src/ imports those doubles.
+ */
+export async function startServer({ provider = null, env = {}, rateLimits = { multiplier: 1000 }, dataDir } = {}) {
+  const dir = dataDir ?? (await fs.mkdtemp(path.join(os.tmpdir(), 'laptopy-test-')));
+  const seedFile = env.SEED_FILE ?? SAMPLE_SEED;
+  const uploadsDir = path.join(dir, 'uploads');
+  const repository = await new FileLaptopRepository({
+    dataDir: dir,
+    seedPath: seedFile,
+    seedVersionPath: path.join(path.dirname(seedFile), 'catalogue.version'),
+  }).init();
+  const storage = await new FileImageStorage({ dir: uploadsDir }).init();
   const config = loadConfig({
     NODE_ENV: 'test',
     SESSION_SECRET: 'x'.repeat(40),
     GOOGLE_CLIENT_ID: 'test-client-id.apps.googleusercontent.com',
-    DATA_DIR: dataDir,
-    SEED_FILE: SAMPLE_SEED,
+    // never dialled: the doubles above replace the pool, but the config requires a connection string
+    DATABASE_URL: 'postgres://test.invalid:5432/laptopy_test',
+    SEED_FILE: seedFile,
     ...env,
   });
   const googleVerifier = {
@@ -41,7 +58,7 @@ export async function startServer({ provider = null, env = {}, rateLimits = { mu
       return identity;
     },
   };
-  const { app } = await createApp({ config, overrides: { provider, googleAuth: googleVerifier, rateLimits } });
+  const { app } = await createApp({ config, overrides: { provider, googleAuth: googleVerifier, rateLimits, repository, storage } });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
   });
@@ -67,7 +84,7 @@ export async function startServer({ provider = null, env = {}, rateLimits = { mu
   }
 
   return {
-    base, request, login, config,
+    base, request, login, config, dataDir: dir, uploadsDir,
     close: () => new Promise((resolve) => server.close(resolve)),
   };
 }

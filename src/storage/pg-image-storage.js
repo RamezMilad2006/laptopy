@@ -1,6 +1,12 @@
+import sharp from 'sharp';
 import { logger } from '../utils/logger.js';
 
 const TYPES = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+/** Widths a card or a thumbnail may ask for. Anything else is ignored, so nobody can make the server resize on demand. */
+const WIDTHS = new Set([240, 340, 480, 680, 960]);
+/** Resized copies, kept in memory: the files never change, so a cache hit is always correct. */
+const resized = new Map();
+const RESIZED_MAX = 300;
 const SAFE_NAME = /^[A-Za-z0-9._-]+\.(jpg|png|webp)$/;
 
 /**
@@ -43,9 +49,25 @@ export class PgImageStorage {
     app.get('/uploads/:name', async (req, res, next) => {
       const { name } = req.params;
       if (!SAFE_NAME.test(name)) return res.status(404).end();
+      const width = Number(req.query.w);
       try {
+        if (WIDTHS.has(width)) {
+          const key = `${name}@${width}`;
+          let hit = resized.get(key);
+          if (!hit) {
+            const { rows } = await this.pool.query('SELECT data FROM images WHERE name = $1', [name]);
+            if (rows.length === 0) return next();
+            // a phone draws the card photo in a 168px box: send 340px, not the 1200px original
+            hit = await sharp(rows[0].data).resize({ width, withoutEnlargement: true }).webp({ quality: 74 }).toBuffer();
+            if (resized.size >= RESIZED_MAX) resized.delete(resized.keys().next().value);
+            resized.set(key, hit);
+          }
+          res.set({ 'Content-Type': 'image/webp', 'Cache-Control': 'public, max-age=604800, s-maxage=604800, immutable' });
+          return res.send(hit);
+        }
         const { rows } = await this.pool.query('SELECT content_type, data FROM images WHERE name = $1', [name]);
-        if (rows.length === 0) return res.status(404).end();
+        // not uploaded to the database: let the next handler try (the catalogue photos in seed/photos)
+        if (rows.length === 0) return next();
         res.set({
           'Content-Type': rows[0].content_type,
           'Cache-Control': 'public, max-age=604800, s-maxage=604800, immutable',

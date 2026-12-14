@@ -54,6 +54,8 @@ describe('laptops API', () => {
     assert.equal(l.price, 21000);
     assert.equal(l.gpu, '');
     assert.equal(l.type, 'Laptop');
+    assert.deepEqual(l.images, [], 'a new laptop starts without photos');
+    // no photos of its own -> "View photos" opens a Google Images search for the exact name
     assert.match(l.photosUrl, /^https:\/\/www\.google\.com\/search\?tbm=isch&q=/);
     assert.equal(l.inStock, true);
     assert.ok(!('isAdmin' in l));
@@ -104,10 +106,10 @@ describe('persistence', () => {
     );
     const before = (await s1.request('/api/laptops')).json.laptops;
     assert.equal(before.length, 13);
-    const dataDir = s1.config.dataDir;
+    const dataDir = s1.dataDir;
     await s1.close();
 
-    const s2 = await startServer({ env: { DATA_DIR: dataDir } });
+    const s2 = await startServer({ dataDir });
     const after = (await s2.request('/api/laptops')).json.laptops;
     assert.equal(after.length, 13);
     await s2.close();

@@ -1,5 +1,6 @@
 import { logger } from '../utils/logger.js';
 import { comparePrompt, robinSystemPrompt } from '../prompts/robin.prompts.js';
+import { retrieveStock } from './stock-retrieval.js';
 
 /**
  * Robin, the AI laptop advisor.
@@ -30,10 +31,15 @@ export class AdvisorService {
     const history = trimToConversation(messages);
 
     if (this.provider) {
+      const customer = [...history].reverse().find((m) => m.role === 'user')?.content ?? '';
+      // only the configurations this question needs go into the prompt, not all 918
+      const { items: shortlist, reason } = retrieveStock({ laptops, customer });
+      const system = robinSystemPrompt({ storeName: this.storeName, currency: this.currency, laptops: shortlist, catalogue: laptops, customer });
+      logger.debug(`Robin prompt stock: ${shortlist.length}/${laptops.length} configurations (${reason}); ${system.length} chars`);
       let started = false;
       try {
         await this.provider.streamText({
-          system: robinSystemPrompt({ storeName: this.storeName, currency: this.currency, laptops }),
+          system,
           messages: history,
           signal,
           onDelta: (text) => {

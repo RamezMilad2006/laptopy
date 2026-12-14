@@ -1,13 +1,26 @@
 import { compareLaptops, num, toGB } from '../../shared/specs.js';
+import { modelName } from '../../shared/model-name.js';
+import {
+  cpuBrandOf,
+  designationOf,
+  foreignCurrency,
+  hasDedicatedGpu,
+  matchModelsLoose,
+  parsePriceRange,
+  ramOf,
+  stockMatches,
+  storageOf,
+} from './stock-query.js';
+import { isQuestion, matchPlaybook } from './robin.playbook.js';
 
 /**
  * Rule-based advisor used when the AI provider is not configured or temporarily fails.
- * It understands Arabic and English, reads a budget, detects the intended use and
- * ranks the real stock accordingly. It never invents specs or prices.
+ * It understands Arabic and English, reads a budget or a price range, RAM / storage / Intel-or-AMD
+ * requests, detects the intended use and ranks the real stock accordingly.
+ * It never invents specs or prices: every line it prints comes from the catalogue.
  */
 
 const hasArabic = (s) => /[\u0600-\u06FF]/.test(s);
-const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 
 /** [id, trigger, [Arabic name, English name], [Arabic tip, English tip]] */
 const USES = [
@@ -15,11 +28,13 @@ const USES = [
     ['معالج قوي بأكتر من نواة، ورام 16 جيجا على الأقل، وهارد SSD سريع', 'a strong multi-core CPU, at least 16GB RAM and a fast SSD']],
   ['game', /جيم|العاب|ألعاب|لعب|gaming|\bgames?\b|\bfps\b/i, ['جيمنج', 'gaming'],
     ['كارت شاشة مخصص (GPU)، وشاشة بتردد عالي، وتبريد كويس', 'a dedicated GPU, a high refresh-rate screen and good cooling']],
+  ['eng', /هندسة|engineering|\bcad\b|solidworks|revit|matlab|ميكانيكا|مدني|معمار|mechanical|civil/i, ['هندسة', 'engineering and CAD'],
+    ['معالج قوي ورام 16 جيجا على الأقل، وكارت شاشة مخصص لبرامج الـ CAD والرسم الهندسي', 'a strong CPU, at least 16GB RAM and a dedicated GPU for CAD and engineering software']],
   ['design', /تصميم|مونتاج|فوتوشوب|جرافيك|\bdesign|\bedit(ing|or)?\b|\bvideo|\b3d\b|photoshop|premiere|autocad|رسم/i, ['تصميم', 'design and video editing'],
     ['رام 16-32 جيجا، وكارت شاشة قوي، وشاشة ألوانها دقيقة', '16-32GB RAM, a strong GPU and a color-accurate screen']],
   ['study', /جامعة|جامعه|دراسة|مذاكرة|طالب|مدرسة|كلية|\bstudy|\bstudent|\bschool|\bcollege|\buniversity/i, ['دراسة', 'study'],
     ['بطارية تعيش كتير، ووزن خفيف، ورام 8-16 جيجا', 'long battery life, light weight and 8-16GB RAM']],
-  ['office', /شغل|مكتب|اكسل|اوفيس|أوفيس|\boffice\b|\bwork\b|\bbusiness\b|\bexcel\b|محاسب/i, ['شغل', 'office work'],
+  ['office', /شغل|مكتب|اكسل|اوفيس|أوفيس|\boffice\b|\bwork\b|\bbusiness\b|\bexcel\b|محاسب|accounting|bookkeeping|accountant/i, ['شغل', 'office work'],
     ['بطارية كويسة، ومعالج متوسط، ورام 8-16 جيجا', 'a reliable battery, a mid-range CPU and 8-16GB RAM']],
   ['light', /خفيف|محمول|سفر|بطارية|\blight(weight)?\b|\bportable\b|\bbattery\b|\btravel/i, ['تنقل', 'portability'],
     ['وزن خفيف وبطارية بتعيش كتير', 'light weight and long battery life']],
@@ -27,7 +42,7 @@ const USES = [
 
 /** [trigger, Arabic answer, English answer] */
 const FAQ = [
-  [/\bram\b|رام|ذاكرة/i,
+  [/\bram\b|رام|ذاكرة|\d{1,3}\s*(?:gb|جيجا)\b/i,
     '**RAM** هي ذاكرة التشغيل: كل ما زادت، اللابتوب بيفتح برامج أكتر في نفس الوقت من غير بطء. 8 جيجا للاستخدام العادي و16 جيجا للبرمجة والتصميم.',
     '**RAM** is the working memory: more RAM lets you run more apps at once without slowing down. 8GB suits everyday use, 16GB suits programming and design.'],
   [/\bcpu\b|processor|معالج|بروسيسور/i,
@@ -39,6 +54,30 @@ const FAQ = [
   [/\bgpu\b|graphics|كارت|جرافيك/i,
     '**كارت الشاشة (GPU)** مهم للجيمنج والمونتاج والتصميم ثلاثي الأبعاد. للدراسة والشغل العادي الكارت المدمج كفاية.',
     '**The GPU** matters for gaming, video editing and 3D. For study and everyday work the integrated graphics are enough.'],
+  [/بطارية|battery/i,
+    '**البطارية** بتتوقف على الاستخدام: الشغل المكتبي والتصفح بيخلصوا البطارية أبطأ بكتير من الجيمنج. لو محتاج بطارية طويلة، دوّر على معالج فئة U وشاشة FHD مش 4K.',
+    '**Battery life** depends on the use: office work and browsing drain it far slower than gaming. For long battery life look for a U-series CPU and an FHD screen rather than 4K.'],
+  [/شاشة|screen|display|resolution|دقة/i,
+    '**الشاشة**: FHD (1920×1080) كفاية لمعظم الناس، و2K/4K أدق بس بتاكل البطارية. لو بتشتغل تصميم، دور على شاشة ألوانها دقيقة، ولو بتلعب دور على 144Hz أو أكتر.',
+    '**The screen**: FHD (1920×1080) suits most people; 2K/4K is sharper but drains the battery. For design look for a color-accurate panel, for gaming a 144Hz or faster refresh rate.'],
+  [/\bi5\b|\bi7\b|\bi9\b|فرق|difference/i,
+    '**i5 و i7**: الفرق الأساسي في عدد الأنوية والسرعة. i7 (و i9) أسرع في البرمجة والرندر والمونتاج والبرامج التقيلة، وi5 كفاية للدراسة والشغل المكتبي والتصفح. لو الفرق في السعر كبير، i5 بيعمل الشغل. و Ryzen 5/7 من AMD نفس الترتيب تقريبًا.',
+    '**i5 vs i7**: the difference is cores and speed. i7 (and i9) is faster for programming, rendering and video editing; i5 is enough for study, office work and browsing. If the price gap is large, an i5 does the job. AMD Ryzen 5/7 sits in the same order.'],
+  [/توصيل|بتوصل|شحن|دليفري|delivery|shipping|deliver/i,
+    'التوصيل بنتفق عليه على واتساب حسب منطقتك، وفيه كمان استلام من المحل في الهرم (الجيزة). ابعتلنا عنوانك على واتساب ونقولك التكلفة والميعاد.',
+    'Delivery is arranged on WhatsApp depending on your area, and you can also pick the device up from our store in Giza. Send us your address on WhatsApp and we will tell you the cost and the time.'],
+  [/مستعمل|استعمال|used|refurb|مجدد|pre-?owned|حالة الجهاز|condition/i,
+    'الأجهزة استيراد: مستعملة بحالة زي الجديدة، استعمال شبه معدوم ومتفحّصة عندنا ومفيش فيها مشاكل، ومش بتيجي بكرتونتها. والضمان 3 شهور على الجهاز وشهر على البطارية.',
+    'The devices are imported units: used, in near-mint condition with almost no use, checked at our store with no problems, and they do not come in their original box. The warranty is 3 months on the device plus 1 month on the battery.'],
+  [/شاحن|charger|باور|power adapter/i,
+    'الشاحن بنكتبه في وصف كل جهاز مع سعره لو هو زيادة، لأن بعض الأجهزة بتتباع من غير شاحن أو بشاحن أقوى بفرق سعر.',
+    'The charger is written in each device description together with its price when it costs extra, because some units ship without one or with a stronger one at a higher price.'],
+  [/تقسيط|installment|installments|فاليو|valU|قسط/i,
+    'مفيش تقسيط عندنا. الدفع كاش أو تحويل بنكي، والدفع عند الاستلام متاح في القاهرة والجيزة حسب الاتفاق.',
+    'We do not offer installments. Payment is cash or bank transfer, and cash on delivery is available in Cairo and Giza by arrangement.'],
+  [/ضمان|warranty|guarantee/i,
+    'الضمان 3 شهور على الجهاز، وشهر على البطارية، على كل الأجهزة من غير استثناء.',
+    'Every device carries a 3-month warranty, plus 1 month on the battery. No exceptions.'],
 ];
 
 /** CPU strength: the family (i3 < i5 < i7 < i9, Ryzen, Xeon, Core Ultra) plus a bonus for newer generations. */
@@ -48,7 +87,6 @@ function cpuPower(cpu) {
   const generation = Number((s.match(/(\d{1,2})(?:st|nd|rd|th) gen/) ?? s.match(/i[3579]-(\d{1,2})\d{3}/) ?? [])[1]) || (/ultra/.test(s) ? 14 : 8);
   return base + (generation >= 12 ? 1 : generation >= 10 ? 0.6 : generation >= 8 ? 0.3 : 0);
 }
-const hasDedicatedGpu = (gpu) => /rtx|gtx|quadro|nvidia|radeon rx|arc a|dedicated|\bt\d{3,4}\b|\bp\d{4}\b/i.test(gpu ?? '') && !/^(intel|amd) graphics$/i.test(String(gpu).trim());
 
 /** How well a laptop fits a use-case; higher is better. */
 export function fitScore(laptop, use) {
@@ -57,7 +95,8 @@ export function fitScore(laptop, use) {
   const battery = num(laptop.battery) || 6;
   const weight = num(laptop.weight) || 2;
   const cpu = cpuPower(laptop.cpu);
-  const gpu = hasDedicatedGpu(laptop.gpu) ? 1 : 0;
+  // a gaming laptop needs a gaming card: a Quadro/Pro workstation card is dedicated but poor for games
+  const gpu = /rtx|gtx|radeon\s*rx|arc\s*a\d|\brx\s*\d/i.test(laptop.gpu ?? '') ? 1 : hasDedicatedGpu(laptop.gpu) ? 0.35 : 0;
   const screen = /oled|retina|4k|3\.5k|2k|qhd/i.test(laptop.screen ?? '') ? 1 : 0;
   const ssd = /ssd/i.test(laptop.storage ?? '') ? 1 : 0;
   const scores = {
@@ -73,19 +112,29 @@ export function fitScore(laptop, use) {
 
 /** First budget-looking number: "40 ألف" -> 40000, "40k" -> 40000, "35000" -> 35000. */
 export function extractBudget(text) {
-  const normalized = text
-    .replace(/[٠-٩]/g, (d) => String(ARABIC_DIGITS.indexOf(d)))
-    .replace(/,/g, '');
-  for (const m of normalized.matchAll(/(\d+(?:\.\d+)?)\s*(k|ألف|الف)?/gi)) {
-    const value = parseFloat(m[1]) * (m[2] ? 1000 : 1);
-    if (value >= 3000) return value;
-  }
-  return 0;
+  const range = parsePriceRange(text);
+  return range.max || range.min || 0;
 }
 
 export class LocalAdvisor {
   constructor({ currency = 'EGP' } = {}) {
     this.currency = currency;
+  }
+
+  /** Three real devices across price bands, used when the customer has not told us enough yet. */
+  #starters(laptops) {
+    const usable = laptops.filter((l) => Number(l.price) > 0 && l.cpu && l.ram && l.storage);
+    if (!usable.length) return [];
+    const sorted = [...usable].sort((a, b) => a.price - b.price);
+    const at = (f) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * f))];
+    const picks = [at(0.25), at(0.55), at(0.85)];
+    const seen = new Set();
+    return picks.filter((l) => {
+      const key = `${l.brand}|${l.model}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
   }
 
   #money(n) {
@@ -95,46 +144,197 @@ export class LocalAdvisor {
   #line(l) {
     const gpu = hasDedicatedGpu(l.gpu) ? ` · ${l.gpu}` : '';
     const kind = l.type && l.type !== 'Laptop' ? ` (${l.type})` : '';
-    return `- **${l.brand} ${l.model}**${kind} — ${this.#money(l.price)} · ${l.cpu} · ${l.ram} · ${l.storage}${gpu}`;
+    return `- **${l.brand} ${modelName(l) || l.model}**${kind} — ${this.#money(l.price)} · ${l.cpu} · ${l.ram} · ${l.storage}${gpu}`;
+  }
+
+  /** "رام 16 جيجا · SSD 512 جيجا · Intel" - what the customer asked for, in words. */
+  #wish({ range, specs }, ar) {
+    const bits = [];
+    if (range.min && range.max) bits.push(ar ? `من ${this.#money(range.min)} ل ${this.#money(range.max)}` : `${this.#money(range.min)} – ${this.#money(range.max)}`);
+    else if (range.max) bits.push(ar ? `في حدود ${this.#money(range.max)}` : `up to ${this.#money(range.max)}`);
+    else if (range.min) bits.push(ar ? `فوق ${this.#money(range.min)}` : `from ${this.#money(range.min)}`);
+    if (specs.ram) bits.push(ar ? `رام ${specs.ram} جيجا أو أكتر` : `${specs.ram}GB RAM or more`);
+    if (specs.storage) bits.push(ar ? `تخزين ${specs.storage} جيجا أو أكتر` : `${specs.storage}GB storage or more`);
+    if (specs.cpu) bits.push(specs.cpu);
+    if (specs.gpu) bits.push(ar ? 'كارت شاشة مخصص' : 'a dedicated GPU');
+    if (specs.brand) bits.push(specs.brand);
+    return bits.join(ar ? ' · ' : ' · ');
+  }
+
+  #rank(list, use, { byPrice = false } = {}) {
+    const arr = [...list];
+    if (use && !byPrice) arr.sort((a, b) => fitScore(b, use[0]) - fitScore(a, use[0]) || a.price - b.price);
+    else arr.sort((a, b) => a.price - b.price);
+    return arr;
+  }
+
+  /** The devices shown with a playbook answer. */
+  #pickFor(kind, laptops, use, { wantsCheapest = false, wantsTop = false } = {}) {
+    if (!kind || kind === 'none') return [];
+    const byPrice = [...laptops].sort((a, b) => a.price - b.price);
+    if (kind === 'cheap' || wantsCheapest) return byPrice.slice(0, 3);
+    if (wantsTop) return [...laptops].sort((a, b) => b.price - a.price).slice(0, 3);
+    if (kind === 'gpu') {
+      const withGpu = laptops.filter((l) => hasDedicatedGpu(l.gpu)).sort((a, b) => a.price - b.price);
+      return (withGpu.length ? withGpu : byPrice).slice(0, 3);
+    }
+    // 'use': the best fit for what the customer said; with no use, a few real devices across the range
+    if (!use) return byPrice.slice(0, 3);
+    return [...laptops].sort((a, b) => fitScore(b, use[0]) - fitScore(a, use[0]) || a.price - b.price).slice(0, 3);
   }
 
   /** @param text everything the customer wrote so far (newest last) */
+  /**
+   * Every answer ends with something the customer can act on: if the reply carries no device from our
+   * stock, it gets one sharp question plus three real devices instead of a dead end asking for a budget.
+   */
   reply(text, laptops) {
+    const answer = this.#answer(text, laptops);
+    if (/\*\*.+?\*\*\s*—/.test(answer)) return answer;
+    const starters = this.#starters(laptops);
+    if (!starters.length) return answer;
+    const ar = hasArabic(text);
+    const lines = starters.map((l) => this.#line(l)).join('\n');
+    const tail = ar
+      ? `\n\nوعشان نبدأ من حاجة: هتستخدمه في إيه أكتر حاجة؟ ودي 3 أجهزة من اللي عندنا:\n${lines}`
+      : `\n\nTo get you started: what will you use it for most? These three are in stock now:\n${lines}`;
+    return `${answer}${tail}`;
+  }
+
+  #answer(text, laptops) {
     const ar = hasArabic(text);
     if (!laptops.length) return ar ? 'لسه مفيش لابتوبات متاحة.' : 'No laptops in stock yet.';
 
-    const budget = extractBudget(text);
+    const asked = stockMatches(text, laptops);
+    const currencyNote = foreignCurrency(text)
+      ? (hasArabic(text) ? 'أسعارنا بالجنيه المصري، فلو ميزانيتك بالدولار أو اليورو قولنا الرقم بالجنيه وأنا أرشحلك في الحدود دي.\n\n' : 'Our prices are in Egyptian pounds, so if your budget is in dollars or euros tell me the figure in EGP and I will match it.\n\n')
+      : '';
+    const { range, specs, matches } = asked;
     const use = USES.find(([, re]) => re.test(text));
+    const named = matchModelsLoose(text, laptops);
+    const hasRange = range.min > 0 || range.max > 0;
+    const wantsCheapest = /أرخص|ارخص|cheapest|least expensive|أقل سعر|اقل سعر/i.test(text);
+    const wantsTop = /أغلى|اغلى|most expensive|أعلى سعر|اعلى سعر/i.test(text);
+    const wantsBest = /أفضل|احسن|أحسن|\bbest\b|strongest|أقوى|اقوى/i.test(text) && !wantsCheapest && !wantsTop;
+    const hasSpecs = Boolean(specs.ram || specs.storage || specs.cpu || specs.gpu || specs.brand);
 
-    if (!use && !budget) {
-      const faq = FAQ.find(([re]) => re.test(text));
-      if (faq) return ar ? faq[1] : faq[2];
-      return ar
-        ? 'أهلاً بيك! قولي هتستخدم اللابتوب في إيه (برمجة، جيمنج، تصميم، دراسة...) وميزانيتك كام، وأرشحلك أنسب لابتوب من اللي عندنا.'
-        : 'Tell me what you will use the laptop for (programming, gaming, design, study...) and your budget, and I will suggest the best match from our stock.';
+    const withCurrency = (answer) => `${currencyNote}${answer}`;
+
+    // ---------- a question type from the playbook (used vs new, warranty, delivery, upgrades...)
+    const play = matchPlaybook(text);
+    const playIsInfo = Boolean(play?.info);
+    // an informational entry must not hijack a real device request ("16 جيجا رام و 512 تخزين")
+    const skipPlay = !play || (playIsInfo && (hasRange || hasSpecs) && !isQuestion(text));
+    if (!skipPlay && named.length < 2) {
+      const base = ar ? play.ar : play.en;
+      const devices = this.#pickFor(play.pick, laptops, use, { wantsCheapest, wantsTop });
+      const tail = devices.length ? `\n${devices.map((l) => this.#line(l)).join('\n')}` : '';
+      const steer = ''; // the reply() wrapper adds a useful tail when the answer carries no device
+      return withCurrency(`${base}${tail}${steer}`);
     }
 
-    const id = use ? use[0] : '';
-    // "desktop" / "tower" asked for explicitly; otherwise portable uses (study, travel) only make sense for laptops
+    // ---------- two devices named: compare them
+    if (named.length >= 2) {
+      // one configuration per model: the cheapest one, so the comparison is model against model
+      const cheapestPerModel = new Map();
+      for (const l of named) {
+        const key = `${l.brand}|${designationOf(l)}`;
+        const current = cheapestPerModel.get(key);
+        if (!current || l.price < current.price) cheapestPerModel.set(key, l);
+      }
+      const picked = [...cheapestPerModel.values()].slice(0, 4);
+      const head = ar ? 'مقارنة سريعة بين الأجهزة دي من المخزون:' : 'A quick comparison of these devices from our stock:';
+      const lines = picked.map((l) => this.#line(l)).join('\n');
+      const verdict = this.compareSummary(picked, { lang: ar ? 'ar' : 'en' });
+      const tail = ar ? '\n\nقولي استخدامك وميزانيتك وأنا أقولك الأنسب فيهم.' : '\n\nTell me your use and budget and I will tell you which one suits you best.';
+      return withCurrency(`${head}\n${lines}\n\n${verdict}${tail}`);
+    }
+
+    // ---------- a direct question about a spec ("is 8GB enough?", "هل 8 جيجا كفاية؟") is answered first
+    const asksAboutASpec = /كفايه|كفاية|ينفع|يكفي|بتكفي|enough|\bis \d|\bdoes \d/i.test(text);
+    const faqHit = FAQ.find(([re]) => re.test(text));
+
+    // ---------- nothing to work with: answer a spec question, or ask for the details
+    if ((asksAboutASpec && faqHit) || (!use && !hasRange && !hasSpecs && !named.length && !wantsCheapest && !wantsTop && !wantsBest)) {
+      const faq = faqHit;
+      if (faq) {
+        // a general answer, then back to what we actually sell
+        return withCurrency(`${ar ? faq[1] : faq[2]}`);
+      }
+      // Never a dead end: one sharp question, then three real devices from stock so the customer can
+      // start looking immediately instead of being sent away to think about a budget.
+      const starters = this.#starters(laptops);
+      const lines = starters.map((l) => this.#line(l)).join('\n');
+      const head = ar
+        ? 'محتاج أعرف حاجة واحدة بس: هتستخدمه في إيه أكتر حاجة - برمجة، جيمنج، تصميم، ولا دراسة وشغل عادي؟'
+        : 'I need one thing to narrow it down: what will you use it for most - programming, gaming, design, or everyday study and office work?';
+      const tail = starters.length
+        ? ar
+          ? `\n\nوفي كل الأحوال دي 3 أجهزة مطلوبة عندنا في أكتر من سعر، تشوفها لحد ما تحدد:\n${lines}`
+          : `\n\nMeanwhile, here are 3 of the devices customers buy most, across price bands:\n${lines}`
+        : '';
+      return withCurrency(`${head}${tail}`);
+    }
+
+    // ---------- filters: type, then the customer's own words
     const wanted = /desktop|\bpc\b|ديسكتوب|كمبيوتر مكتبي/i.test(text) ? 'Desktop' : /tower|تاور/i.test(text) ? 'Tower' : null;
-    const portable = id === 'study' || id === 'light';
-    const stock = laptops.filter((l) => (wanted ? l.type === wanted : portable ? (l.type ?? 'Laptop') === 'Laptop' : true));
-    const inBudget = budget ? stock.filter((l) => l.price <= budget) : stock;
-    const over = budget > 0 && inBudget.length === 0;
-    const pool = over ? [[...(stock.length ? stock : laptops)].sort((a, b) => a.price - b.price)[0]] : inBudget;
-    const top = [...pool].sort((a, b) => fitScore(b, id) - fitScore(a, id)).slice(0, 3);
+    const portable = use && (use[0] === 'study' || use[0] === 'light');
+    let pool = matches.filter((l) => (wanted ? l.type === wanted : portable ? (l.type ?? 'Laptop') === 'Laptop' : true));
+    if (named.length === 1) pool = pool.filter((l) => l.brand === named[0].brand && l.model === named[0].model);
 
-    const tip = use
-      ? ar ? `لل${use[2][0]} أهم حاجة: ${use[3][0]}.\n\n` : `For ${use[2][1]} focus on ${use[3][1]}.\n\n`
-      : '';
-    const head = over
-      ? ar ? `مفيش حاجة في حدود ${this.#money(budget)}، أقرب اختيار عندنا:` : `Nothing fits ${this.#money(budget)}, the closest option is:`
-      : ar ? `أنسب اللي عندنا${budget ? ' في ميزانيتك' : ''}:` : `Best matches in our stock${budget ? ' within your budget' : ''}:`;
+    const wish = this.#wish(asked, ar);
+    const tip = use ? (ar ? `لل${use[2][0]} أهم حاجة: ${use[3][0]}.\n\n` : `For ${use[2][1]} focus on ${use[3][1]}.\n\n`) : '';
+
+    // ---------- nothing matched: be honest and name the closest option above and below
+    if (!pool.length) {
+      const base = wanted ? laptops.filter((l) => l.type === wanted) : laptops;
+      const all = base.length ? base : laptops;
+      const ceiling = range.max || (range.min ? range.min : 0);
+      const below = [...all].filter((l) => l.price <= ceiling).sort((a, b) => b.price - a.price)[0];
+      const above = [...all].filter((l) => l.price > ceiling).sort((a, b) => a.price - b.price)[0];
+      const closest = [below, above].filter(Boolean);
+      const head = ar
+        ? `مفيش جهاز بالمواصفات دي${wish ? ` (${wish})` : ''}، أقرب اختيار عندنا:`
+        : `Nothing fits ${wish || 'that request'}, the closest option is:`;
+      const tail = ar ? '\n\nقولي ميزانيتك أو وسّعها شوية وأنا أرشحلك تاني.' : '\n\nTell me your budget or widen it a little and I will suggest again.';
+      return withCurrency(`${tip}${head}\n${closest.map((l) => this.#line(l)).join('\n')}${tail}`);
+    }
+
+    // ---------- the answer
+    const strength = (l) => cpuPower(l.cpu) * 4 + ramOf(l) / 8 + storageOf(l) / 512 + (hasDedicatedGpu(l.gpu) ? 3 : 0);
+    const ranked = wantsTop
+      ? [...pool].sort((a, b) => b.price - a.price)
+      : wantsCheapest
+        ? [...pool].sort((a, b) => a.price - b.price)
+        : wantsBest && !use
+          ? [...pool].sort((a, b) => strength(b) - strength(a) || a.price - b.price)
+          : this.#rank(pool, use, { byPrice: !use });
+    // at most three, as the store owner asked, and three different machines rather than three RAM sizes of one
+    const seenModels = new Set();
+    const top = ranked
+      .filter((l) => {
+        const key = `${l.brand}|${modelName(l) || l.model}`;
+        if (seenModels.has(key)) return false;
+        seenModels.add(key);
+        return true;
+      })
+      .slice(0, 3);
+    const total = pool.length;
+    const head = wantsCheapest
+      ? ar ? `أرخص اللي عندنا${wish ? ` (${wish})` : ''}:` : `The cheapest we have${wish ? ` (${wish})` : ''}:`
+      : wantsTop
+        ? ar ? `أعلى حاجة عندنا${wish ? ` (${wish})` : ''}:` : `The top of our range${wish ? ` (${wish})` : ''}:`
+        : wantsBest && !use
+          ? ar ? `أقوى الأجهزة اللي عندنا${wish ? ` (${wish})` : ''}:` : `The strongest devices we have${wish ? ` (${wish})` : ''}:`
+        : !wish
+        ? ar ? `أحسن اختيارات${use ? ` لل${use[2][0]}` : ''} من اللي عندنا:` : `Best matches${use ? ` for ${use[2][1]}` : ''} in our stock:`
+        : ar
+          ? `طلبت: ${wish}.\nعندنا **${total}** جهاز بالمواصفات دي، دي أحسن ${top.length === 1 ? 'اختيار' : `${top.length} اختيارات`}${total > top.length ? '، وفي غيرهم كمان' : ''}:`
+          : `You asked for: ${wish}.\nBest matches in our stock: **${total}** ${total === 1 ? 'device matches' : 'devices match'}, here are the ${top.length === 1 ? 'best one' : `best ${top.length}`}${total > top.length ? ' (there are more)' : ''}:`;
     const tail = ar
-      ? budget ? '\n\nتقدر تطلب مباشرة من زرار واتساب تحت اللابتوب.' : '\n\nقولي ميزانيتك وأضبطلك الترشيح أكتر.'
-      : budget ? '\n\nYou can order directly with the WhatsApp button under each laptop.' : '\n\nTell me your budget and I will refine the suggestions.';
-
-    return `${tip}${head}\n${top.map((l) => this.#line(l)).join('\n')}${tail}`;
+      ? '\n\nتقدر تطلب مباشرة من زرار واتساب تحت اللابتوب، أو قولي ميزانيتك بالظبط وأنا أضيّق الترشيح.'
+      : '\n\nYou can order directly with the WhatsApp button under each laptop, or tell me your exact budget and I will narrow it down.';
+    return withCurrency(`${tip}${head}\n${top.map((l) => this.#line(l)).join('\n')}${tail}`);
   }
 
   /** Plain-text comparison verdict built from the numbers (used when AI is unavailable). */
@@ -158,3 +358,5 @@ export class LocalAdvisor {
     return `${labels.overall}: ${winners}\n${lines.join('\n')}`;
   }
 }
+
+export { cpuBrandOf, ramOf, storageOf };

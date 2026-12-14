@@ -1,12 +1,11 @@
 import { laptopArt } from './components/laptopArt.js';
-import { byId } from './state.js';
+import { findLaptop } from './state.js';
 
 /** Cursor spotlight, button ripples and image fallbacks. */
 export function startEffects() {
   const root = document.documentElement.style;
   let frame = 0;
-  const finePointer = matchMedia('(hover: hover) and (pointer: fine)').matches;
-  if (finePointer) addEventListener('pointermove', (e) => {
+  addEventListener('pointermove', (e) => {
     if (frame) return;
     frame = requestAnimationFrame(() => {
       root.setProperty('--mx', `${e.clientX}px`);
@@ -33,7 +32,7 @@ export function startEffects() {
     (e) => {
       const img = e.target;
       if (!(img instanceof HTMLImageElement) || !img.dataset.fallback) return;
-      const laptop = byId(img.dataset.fallback);
+      const laptop = findLaptop(img.dataset.fallback);
       if (laptop) img.replaceWith(...new DOMParser().parseFromString(laptopArt(laptop), 'text/html').body.childNodes);
     },
     true,

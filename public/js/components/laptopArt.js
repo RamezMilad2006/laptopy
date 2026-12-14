@@ -30,10 +30,16 @@ export function laptopArt(l) {
   return `<svg viewBox="0 0 240 150" aria-hidden="true">${defs}<rect x="40" y="14" width="160" height="104" rx="9" fill="#10131f"/><rect x="46" y="20" width="148" height="92" rx="5" fill="url(#g${h})"/><path d="M46 92q40-30 80-10t68-20v50H46z" fill="#fff" opacity=".13"/><circle cx="120" cy="17" r="1.6" fill="#667"/><path d="M14 124h212l-14 14a8 8 0 0 1-6 3H34a8 8 0 0 1-6-3z" fill="#c9cde0"/><rect x="100" y="124" width="40" height="5" rx="2.5" fill="#9aa0bd"/></svg>`;
 }
 
-/** The admin's photo when there is one, otherwise the illustration. */
+/** A width variant of an uploaded photo (the server resizes it once and caches it). */
+const atWidth = (url, w) => `${url}${url.includes('?') ? '&' : '?'}w=${w}`;
+
+/**
+ * The admin's photo when there is one, otherwise the illustration.
+ * The card box is about 168px wide on a phone, so the browser picks a 340px file instead of the 1200px original.
+ */
 export function laptopVisual(l) {
   const photo = l.images?.[0];
-  return photo
-    ? `<img src="${esc(photo)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-fallback="${esc(l.id)}">`
-    : laptopArt(l);
+  if (!photo) return laptopArt(l);
+  const srcset = [340, 680].map((w) => `${esc(atWidth(photo, w))} ${w}w`).join(', ');
+  return `<img src="${esc(photo)}" srcset="${srcset}" sizes="(max-width: 860px) 45vw, 220px" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-fallback="${esc(l.id)}">`;
 }

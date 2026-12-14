@@ -1,4 +1,3 @@
-import { MARK } from '../icons.js';
 import { $ } from '../utils.js';
 
 /**
@@ -38,7 +37,7 @@ function createHost() {
   host.id = 'lap';
   host.setAttribute('aria-hidden', 'true');
   host.innerHTML =
-    '<canvas class="lap3d-canvas"></canvas>';
+    '<canvas class="lap3d-canvas"></canvas><img class="lap3d-poster" src="/assets/laptop-poster.webp" alt="" width="1400" height="1094" fetchpriority="high" hidden>';
 
   // save battery: stop drawing while the laptop is off-screen or the tab is hidden
   if ('IntersectionObserver' in window) {
@@ -56,31 +55,15 @@ function applyVisibility() {
   else controller.pause();
 }
 
-/**
- * No live 3D (phones, no graphics acceleration): a small laptop built from plain CSS boxes opens its lid.
- * Only transform / opacity are animated, so the browser does it on the graphics chip: smooth even on weak phones.
- * With "reduce motion" the laptop is simply shown open.
- */
-function usePoster(storeName = 'Laptopy') {
+function usePoster() {
   host.classList.add('poster');
-  if (host.querySelector('.cl3')) return;
-  const mark = MARK.replace('<svg ', '<svg class="cl3-mark" ');
-  host.insertAdjacentHTML(
-    'beforeend',
-    `<div class="cl3"><div class="cl3-shadow"></div><div class="cl3-rig">
-      <div class="cl3-base"><div class="cl3-top"><div class="cl3-keys"></div><div class="cl3-pad"></div></div><div class="cl3-front"></div><div class="cl3-side l"></div><div class="cl3-side r"></div></div>
-      <div class="cl3-lid"><div class="cl3-scr"><div class="cl3-glass">${mark}<b></b></div></div><div class="cl3-cover">${mark}</div></div>
-    </div></div>`,
-  );
-  host.querySelector('.cl3-glass b').textContent = storeName;
+  host.querySelector('img').hidden = false;
 }
 
 async function start(storeName) {
   const forced = new URLSearchParams(location.search).has('lapt'); // screenshots / poster generation
   const gpu = graphicsInfo();
-  // phones and tablets: the still picture keeps the page smooth (the live 3D scene is for computers)
-  const lightDevice = matchMedia('(max-width: 820px), (pointer: coarse)').matches && !forced;
-  if (!gpu.ok || lightDevice || (gpu.software && !forced)) return usePoster(storeName);
+  if (!gpu.ok || (gpu.software && !forced)) return usePoster();
   await whenIdle();
   try {
     const { mountLaptop } = await import('/vendor/laptop-scene.js');
@@ -91,14 +74,14 @@ async function start(storeName) {
       onSlow: () => {
         controller?.dispose();
         controller = null;
-        usePoster(storeName); // a device without graphics acceleration: show the still picture
+        usePoster(); // a device without graphics acceleration: show the still picture
       },
     });
     host.classList.add('ready');
     applyVisibility();
   } catch (err) {
     console.warn('The 3D laptop could not start; showing the still picture instead.', err);
-    usePoster(storeName);
+    usePoster();
   }
 }
 

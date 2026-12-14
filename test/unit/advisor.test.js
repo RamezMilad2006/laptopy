@@ -76,11 +76,16 @@ describe('local advisor', () => {
   });
 
   it('explains specs when asked', () => {
-    assert.match(advisor.reply('what is ram', stock), /working memory/);
+    const answer = advisor.reply('what is ram', stock);
+    assert.match(answer, /8 ?GB/);
+    assert.match(answer, /16 ?GB/);
   });
 
-  it('asks for details when the message has none', () => {
-    assert.match(advisor.reply('hello', stock), /budget/i);
+  it('asks one sharp question and still shows real devices when the message has none', () => {
+    const answer = advisor.reply('hello', stock);
+    assert.match(answer, /what will you use it for/i, 'asks one clarifying question');
+    assert.match(answer, /\*\*.+\*\* — /, 'still shows devices from stock instead of a dead end');
+    assert.doesNotMatch(answer, /tell me your budget and what you will use it for/i);
   });
 
   it('summarises a comparison', () => {

@@ -2,11 +2,11 @@
 
 A complete Node.js project for the **Laptopy** laptop store (Giza, Egypt):
 
-- Catalogue with specs and prices, search, brand filter and a **two-thumb price slider**
+- Catalogue with specs and prices, search, brand / RAM / storage / Intel-or-AMD filters and a **two-thumb price slider**
 - **A page for every laptop**: photo gallery with a full-screen viewer, full grouped specifications, description,
   WhatsApp order button, "ask Robin about it" and similar laptops
 - **Excel import**: the admin uploads one sheet with all devices and the website updates for every visitor automatically (your own price-list format works as it is)
-- **"View photos"** on every device: opens a Google Images search for its exact, cleaned-up product name
+- **Real device photos** on every card and device page, stored in the database and served from `/uploads/<name>` (the folder of originals is kept outside the project; see "Photos" below)
 - Laptops, desktops and towers, with filters for type, brand and price, and "Show more" for large catalogues
 - **Graphical comparison** of 2-4 laptops (animated bars, overall score, best value highlighted)
 - **Robin**, the AI laptop advisor: understands Arabic (Egyptian) and English, recommends only from your real stock
@@ -22,7 +22,28 @@ A complete Node.js project for the **Laptopy** laptop store (Giza, Egypt):
 
 | Laptop page | Photo viewer | Excel import |
 |---|---|---|
-| ![](docs/screenshots/07-product-page.jpg) | ![](docs/screenshots/09-photo-viewer.jpg) | ![](docs/screenshots/05-admin-excel-import.jpg) |
+| ![](docs/screenshots/03-device-page.jpg) | ![](docs/screenshots/04-device-specs.jpg) | ![](docs/screenshots/07-admin-excel-import.jpg) |
+
+## The catalogue that ships with the project
+
+`seed/laptops.seed.json` holds the catalogue (918 configurations, shown as 116 model names) and
+`seed/catalogue.version` names this catalogue. The photos live in the database, not in this folder.
+
+**PostgreSQL is the only store.** The app refuses to start without `DATABASE_URL`; there is no JSON-file,
+sqlite or in-memory fallback, and a normal start reads nothing from disk. The seed files are used only by a
+deliberate seed run:
+
+```bash
+SEED_CATALOGUE=true npm start   # loads seed/ into the database (first start, or a changed catalogue.version)
+npm run seed:photos            # loads a folder of .webp photos into the images table (see Photos)
+```
+
+**When the version string in `seed/catalogue.version` changes, the stored catalogue is replaced completely** -
+the old products are deleted, so a new catalogue needs no manual clean-up. Once the database holds the
+catalogue, the site is fed by PostgreSQL alone and the seed files can be deleted.
+
+`docs/laptopy-catalogue-import.xlsx` is the same catalogue in the admin Excel template format, ready to
+re-import from the admin panel.
 
 ## Quick start
 
@@ -58,10 +79,10 @@ Put an Anthropic API key in `.env` (`ANTHROPIC_API_KEY=...`). Robin then answers
 streams the reply and always uses the live stock. If the key is missing or the AI is down, Robin falls back to
 the built-in rule-based advisor, so customers always get an answer. The key stays on the server.
 
-## Your catalogue: the 241 devices from the price list
+## Your catalogue: 918 configurations from the price list
 
-The website starts with the devices of `docs/laptopy_price_list.xlsx` (212 laptops, 22 desktops, 7 towers). They were loaded
-by the same reader the Admin "Import from Excel" button uses, so they behave exactly like an import:
+The website starts with the 918 configurations of `docs/laptopy_price_list.xlsx`, which show as 116 model names. They were
+loaded by the same reader the Admin "Import from Excel" button uses, so they behave exactly like an import:
 
 - The sheet is typed by hand (`hp840 g8`, `percision 7720`, `P5510`, `razer- 14`, `i5-8th (U)`, `nvidia 4 g`), so names and specs are
   cleaned up: **HP EliteBook 840 G8**, **Dell Precision 7720**, **Dell Precision 5510**, **Razer Blade 14**, **Core i5 8th Gen (U)**,
@@ -72,19 +93,10 @@ by the same reader the Admin "Import from Excel" button uses, so they behave exa
   "Other versions of this model".
 - The same model and specs listed twice with a **different price** (two units from two suppliers) are both kept;
   a repeated row with the **same price** is dropped as a duplicate.
-- Desktops and towers have no battery, weight or screen: those fields are simply left out (and never counted as zero in comparisons).
-- To rebuild the starting catalogue from a newer sheet: `npm run build:seed` (writes `seed/laptops.seed.json`). It is only used the
-  **first time** the website starts; after that the catalogue lives in `data/laptops.json` and is changed from the Admin panel.
-  Set `SEED_FILE=path/to/other.json` to start from a different file.
-
-### "View photos"
-
-Every device has a **View photos** button (on the card and on its page) that opens, in a new tab, a Google Images search for the
-**exact product name in quotes**, for example `"HP EliteBook 840 G8" laptop` (towers get `tower pc`, desktops `desktop`).
-Because the names are cleaned first, the results are pictures of that model and not of a different one.
-The searches show pictures of the model, not necessarily of the exact unit or its CPU variant.
-Two names could not be identified exactly and are worth a look: **HP 655S** (searched as `HP 655 laptop AMD 15.6`) and **Dell Pro**
-(searched as `Dell Pro 14`). To use your own page for a device, fill **Photos link** in Admin -> Edit.
+- A configuration has no battery, weight or warranty in the sheet: those fields are left out rather than invented (and never counted as zero in comparisons).
+- To rebuild the starting catalogue from a newer sheet: `npm run build:seed` (writes `seed/laptops.seed.json`). It is only read
+  by a deliberate seed run (`SEED_CATALOGUE=true`); after that the catalogue lives in PostgreSQL and is changed from the Admin
+  panel or by an Excel import. Set `SEED_FILE=path/to/other.json` to seed from a different file.
 
 ## Adding devices from Excel (admin)
 
@@ -103,7 +115,7 @@ Open **Admin -> Import devices from Excel**.
 | CPU, RAM, Storage (`SSD | HDD`) | yes | text, e.g. `16GB`, `512GB SSD` |
 | Type | no | `Laptop`, `Desktop` or `Tower` (empty = Laptop) |
 | Display / Screen, GPU, Battery, Weight, Notes, Description, OS, Color, Ports, Warranty | no | shown on the device's page |
-| Photo / Photos link | no | a hyperlink (like your "View photos") or an `https://` link; empty = automatic exact-name search |
+| Photo / Photos | no | photo links separated by a space: `https://` links or the site's own `/uploads/...` photos |
 | Images | no | links to picture **files** (`.jpg`, `.png`, `.webp`) separated by a space; empty = keep current photos |
 | In stock | no | `yes` / `no` (`نعم` / `لا`). Empty = keep as is; new devices default to yes |
 
@@ -113,8 +125,8 @@ Open **Admin -> Import devices from Excel**.
   Importing the same sheet again changes nothing; changing a price in the sheet updates just that device.
 - An **empty cell never erases** existing data. Rows with a problem are **skipped and listed with the row number**; the good rows are imported.
 - Tick **"Also remove devices that are not in this file"** to make the website match the sheet exactly (it asks for confirmation).
-- Photos can also be uploaded one by one from **Admin -> Edit and photos** (JPG, PNG or WebP, up to 5 MB, 10 per device), stored in
-  `DATA_DIR/uploads` (keep `DATA_DIR` on a persistent disk).
+- Photos can also be uploaded one by one from **Admin -> Edit and photos** (JPG, PNG or WebP, up to 5 MB, 10 per device).
+  They are stored in PostgreSQL next to the catalogue rows and served from `/uploads/<name>`.
 
 ## How the admin protection works
 
@@ -130,40 +142,50 @@ Open **Admin -> Import devices from Excel**.
 ```
 laptopy/
 ├─ server.js                     # entry point: load config, start listening, graceful shutdown
+├─ api/index.js                  # serverless entry (Vercel) - rewrites every request here
+├─ vercel.json                   # the rewrite + the files the function must bundle
 ├─ package.json  .env.example  .nvmrc  .editorconfig  .gitignore
 ├─ config/store.json             # store name, slogan, phone, WhatsApp, address, social links
-├─ seed/laptops.seed.json        # the starting catalogue (241 devices from your price list), copied to data/ on first run
-├─ scripts/build-seed.mjs        # rebuilds that catalogue from an Excel price list (npm run build:seed)
-├─ data/                         # runtime data (laptops.json, uploads/) – git-ignored, keep on a persistent disk
-├─ shared/specs.js               # spec parsing + comparison scoring (used by server AND browser)
+├─ seed/laptops.seed.json        # the catalogue to seed from (918 configurations)
+├─ seed/catalogue.version        # bump this to re-seed from the file above
+├─ scripts/
+│  ├─ build-seed.mjs             # rebuilds the seed catalogue from an Excel price list (npm run build:seed)
+│  ├─ seed-photos.mjs            # loads a folder of photos into the images table (npm run seed:photos)
+│  └─ build-zip.mjs              # builds the deployable zip, refusing secrets and photos (npm run build:zip)
+├─ shared/
+│  ├─ specs.js                   # spec parsing + comparison scoring (server AND browser)
+│  └─ model-name.js              # the clean model name a card shows (no CPU, RAM, GPU in the title)
 ├─ src/
-│  ├─ app.js                     # builds the Express app (security headers, middleware order, routes)
+│  ├─ app.js                     # builds the Express app (security headers, compression, middleware order, routes)
 │  ├─ container.js               # composition root: creates and wires repositories/services/controllers
 │  ├─ config/                    # index.js (validated environment), store.js (store.json loader)
-│  ├─ routes/                    # URL -> controller mapping only (index, auth, laptops, advisor, config)
+│  ├─ routes/                    # URL -> controller mapping (index, auth, laptops, advisor, config)
 │  ├─ controllers/               # HTTP layer: read request, call service, send response
-│  ├─ services/                  # business logic (laptop, laptop-image, laptop-import, price-list.normalizer, advisor "Robin", local advisor, session, google-auth)
-│  ├─ providers/                 # external APIs (anthropic.provider.js)
+│  ├─ services/                  # laptop, laptop-image, laptop-import, price-list.normalizer, advisor (Robin), local advisor, session, google-auth, stock-query
+│  ├─ providers/                 # anthropic.provider.js, openai-compat.provider.js (any OpenAI-compatible free tier)
 │  ├─ prompts/                   # Robin's prompts
-│  ├─ repositories/              # persistence (laptop.repository.js, atomic JSON file)
+│  ├─ repositories/              # laptop.pg.repository.js (the only store), seed-version.js
 │  ├─ validators/                # zod schemas for every request body
 │  ├─ middleware/                # session, auth guards, origin check (CSRF), rate limits, error handler
+│  ├─ storage/                   # pg-image-storage.js: photos in the database, served from /uploads/<name>
 │  └─ utils/                     # logger, HttpError helpers
 ├─ public/                       # the website (served as static files)
 │  ├─ index.html
-│  ├─ css/                       # base, layout, components, laptop3d, motion
+│  ├─ css/                       # base, layout, components, motion
 │  ├─ js/
 │  │  ├─ main.js                 # boot + hash router
 │  │  ├─ api.js  state.js  events.js  hooks.js  data.js  auth.js  effects.js  utils.js  icons.js
-│  │  ├─ views/                  # header, hero, shop, product (laptop page), compare, admin, visit, footer
+│  │  ├─ views/                  # header, hero, shop, product (device page), compare, admin, visit, footer
 │  │  └─ components/             # laptopCard, priceSlider, chat (Robin), laptop3d, social, laptopArt
 │  ├─ vendor/laptop-scene.js     # the 3D laptop (built bundle, includes three.js)
-│  └─ assets/                    # logo, favicon, laptop-poster.webp (still picture used when WebGL is unavailable)
+│  └─ assets/                    # logo, favicon, laptop-poster.webp (still picture when WebGL is unavailable)
 ├─ assets-src/laptop-scene/      # source of the 3D laptop (edit this, then run: npm run build:scene)
-├─ docs/                         # design-system.md, screenshots
-└─ test/
-   ├─ unit/  integration/  support/
+├─ test/                         # node --test suites (unit + integration)
+└─ docs/                         # design-system.md, the price list and the Excel templates, screenshots
 ```
+
+The photos are not in this folder: 591 files, 17 MB, and the site serves them from the `images` table.
+See "Photos" above for how to load a folder of them into a new database.
 
 **Dependency direction:** `routes -> controllers -> services -> repositories/providers`. Controllers never touch files
 or APIs directly; services never touch `req`/`res`. Everything is created in `container.js`, so tests can swap
@@ -235,23 +257,23 @@ the admin panel, photos and Robin work exactly as before.
 3. In **Settings -> Environment Variables** add:
    `DATABASE_URL`, `SESSION_SECRET` (`openssl rand -hex 32`), `ADMIN_EMAIL`, `GOOGLE_CLIENT_ID`,
    `NODE_ENV=production`, `TRUST_PROXY=true` (and `ANTHROPIC_API_KEY` if you want the full AI).
-4. Deploy. On the first start the tables are created and the starting catalogue (`seed/laptops.seed.json`) is loaded **once**;
-   after that the database is the only source of truth (changes from the Admin tab or an Excel import are kept forever).
+4. Deploy. On the first start the tables are created. If the database is empty, load the starting catalogue once with
+   `SEED_CATALOGUE=true` (locally: `DATABASE_URL=... SEED_CATALOGUE=true npm start`, or add it as an environment
+   variable for one deploy and remove it after). After that the database is the only source of truth (changes from
+   the Admin tab or an Excel import are kept forever) and no local file is read.
 5. Add the Vercel URL to the Google OAuth client's *Authorized JavaScript origins*.
 
 Notes: Vercel limits a request body to about 4.5 MB, so keep photos and Excel files under that. To use the same database
 locally, put the same `DATABASE_URL` in `.env`. To move today's local catalogue into the database, run the Excel import
 in the Admin tab once (or simply start with the seed catalogue).
 
-### Option B – any Node host with a persistent disk (Render paid, Railway, Fly.io, a VPS)
+### Option B – any Node host (Render, Railway, Fly.io, a VPS)
 
 - Set `NODE_ENV=production`, `SESSION_SECRET`, `GOOGLE_CLIENT_ID`, `ADMIN_EMAIL` (and `ANTHROPIC_API_KEY`).
 - Set `TRUST_PROXY=true` when the platform terminates HTTPS in front of the app.
-- Leave `DATABASE_URL` empty, mount a **persistent disk** and point `DATA_DIR` at it
-  (otherwise laptops, imports and uploaded photos are lost on redeploy).
+- Set `DATABASE_URL` to the same (or another) PostgreSQL database. A persistent disk is no longer needed:
+  the catalogue and the photos live in the database.
 - Add your production URL to the OAuth client's *Authorized JavaScript origins*.
-
-With `DATABASE_URL` empty the app uses `data/laptops.json` and `data/uploads` (single server instance).
 
 ## Changing store details
 
@@ -263,3 +285,45 @@ and restart. Laptops are managed from the Admin tab, not from files.
 - Hero laptop idea: "Animated 3D MacBook Air" by @jahed on 21st.dev (the model and animation here are written from scratch).
 - 3D engine: [three.js](https://threejs.org) (MIT). Brand icons: [Simple Icons](https://simpleicons.org) (CC0).
 - Accessibility and UX checklist: the ui-ux-pro-max skill (see `docs/design-system.md`).
+
+
+## Free AI for Robin (Google AI Studio)
+
+Robin works with no key at all (the built-in rule-based advisor). To let a language model answer instead, on a
+free tier:
+
+1. Get an API key from <https://aistudio.google.com/apikey>.
+2. Set three environment variables:
+
+```
+AI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+AI_API_KEY=<your key>
+AI_MODEL=gemini-4-hydrogen
+```
+
+The base URL is Gemini's OpenAI-compatible endpoint (documented at <https://ai.google.dev/gemini-api/docs/openai>).
+`AI_MODEL` is required and must be a model your key can use on the free tier - the free-tier limits per model are
+listed at <https://ai.google.dev/gemini-api/docs/rate-limits> (30 requests/minute, 100,000 tokens/minute, 300
+requests/day at the time of writing). If the key, the model id or the quota is wrong, Robin logs it and answers
+from the rule-based advisor: the chat never breaks.
+
+The paid Anthropic path still works: set `ANTHROPIC_API_KEY` (and optionally `ANTHROPIC_MODEL`) and it is used
+instead of the free provider.
+
+**Privacy:** on an unpaid tier the provider may use submitted content to improve its products, and human
+reviewers may read it. Robin is therefore instructed never to ask for or repeat a phone number, address, email,
+ID or payment details; orders and delivery details go through WhatsApp, where a person handles them.
+
+## Photos
+
+The catalogue photos are not part of the project folder: 591 files, 17 MB, and the running site reads them from
+the `images` table anyway (`GET /uploads/<name>`). To fill a fresh database, keep the photo folder somewhere and
+point the loader at it:
+
+```bash
+DATABASE_URL="postgresql://..." npm run seed:photos -- --dir "/path/to/photos"
+```
+
+It stores each file under its own name, which is what the catalogue rows already reference. Files that are
+already in the database are skipped; add `--force` to overwrite them. Running it twice is safe.
+

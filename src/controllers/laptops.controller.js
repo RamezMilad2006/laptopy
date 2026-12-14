@@ -3,9 +3,36 @@ import { laptopCreateSchema, laptopPatchSchema } from '../validators/laptop.sche
 
 export function createLaptopsController({ laptops }) {
   return {
-    /** Public catalogue. `?all=1` (hidden / out-of-stock items too) is honoured for the admin only. */
+    /**
+     * Public catalogue.
+     *   /api/laptops                     - the whole list (device page, compare, admin)
+     *   /api/laptops?limit=24&offset=0   - one page, filtered and sorted in the database, plus the facet counts
+     * `?all=1` (hidden / out-of-stock items too) is honoured for the admin only.
+     */
     async list(req, res) {
       const wantsAll = req.query.all === '1' && req.user?.isAdmin;
+      const limit = req.query.limit === undefined ? null : Math.min(Math.max(Number(req.query.limit) || 0, 1), 96);
+      if (limit && !wantsAll) {
+        const offset = Math.max(Number(req.query.offset) || 0, 0);
+        const pick = (key) => (req.query[key] === undefined || req.query[key] === '' ? '' : String(req.query[key]));
+        const num = (key) => (req.query[key] === undefined || req.query[key] === '' || Number.isNaN(Number(req.query[key])) ? null : Number(req.query[key]));
+        const page = await laptops.page({
+          filters: {
+            q: pick('search'),
+            type: pick('type'),
+            brand: pick('brand'),
+            ram: pick('ram'),
+            storage: pick('storage'),
+            cpu: pick('processor'),
+            sort: req.query.sort === 'asc' || req.query.sort === 'desc' ? req.query.sort : '',
+            min: num('min'),
+            max: num('max'),
+          },
+          limit,
+          offset,
+        });
+        return res.json(page);
+      }
       res.json({ laptops: wantsAll ? await laptops.listAll() : await laptops.listPublic() });
     },
 

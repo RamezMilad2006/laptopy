@@ -1,11 +1,10 @@
 import { laptopSlotHTML } from '../components/laptop3d.js';
 import { ICONS, MARK } from '../icons.js';
 import { esc, waLink } from '../utils.js';
-import { store, visibleLaptops } from '../state.js';
+import { store } from '../state.js';
 
 export function heroHTML() {
   const s = store();
-  const laptops = visibleLaptops();
   return `<section class="hero" aria-labelledby="home-title">
     <div class="hi">
       <div>
@@ -23,5 +22,6 @@ export function heroHTML() {
         <div class="fl b">${ICONS.spark} Picked by Robin</div>
       </div>
     </div>
-  </section>`;
+  </section>
+  `;
 }
