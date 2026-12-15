@@ -410,7 +410,7 @@ textarea { resize: vertical; min-height: 90px; }
    Hidden while the hero or the filter panel is on screen (the hero has its own WhatsApp and Chat buttons, and
    the filter panel is dense text), ghosted while the page is scrolling, full strength when the visitor stops.
    See public/js/components/floating-actions.js. */
-.fab, .wfab { transition: opacity 0.25s ease, transform 0.25s ease; }
+.fab, .wfab { transition: opacity 0.45s ease, transform 0.45s ease; }
 body.fabs-ghost .fab, body.fabs-ghost .wfab { opacity: 0.2; transform: scale(0.86); }
 body.fabs-away .fab, body.fabs-away .wfab { opacity: 0; transform: scale(0.8); pointer-events: none; }
 /* a card sits under the button: dim it so the product name and price stay readable, and pull it towards the
@@ -424,7 +424,7 @@ body.fabs-over-card .wfab { left: 10px; }
 .fab, .wfab { bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
 /* The ball is a circle at every moment, from the first frame: fixed box, no size transition. Its line is a separate
    bubble beside it, so typing never stretches the ball. */
-.fab { width: 56px; height: 56px; padding: 0; gap: 0; justify-content: center; border-radius: 50%; box-shadow: 0 14px 34px #00000059, 0 0 0 1px #ffffff1f; transition: opacity 0.25s ease, transform 0.25s ease; }
+.fab { width: 56px; height: 56px; padding: 0; gap: 0; justify-content: center; border-radius: 50%; box-shadow: 0 14px 34px #00000059, 0 0 0 1px #ffffff1f; transition: opacity 0.45s ease, transform 0.45s ease; }
 .fab .pulse { border-radius: 50%; }
 /* One bubble style for both buttons: same box, same weight, same fade, so they read as a pair. Each sits above its
    own ball, never inside it, so the balls stay perfect circles. */
@@ -437,9 +437,7 @@ body.fabs-over-card .wfab { left: 10px; }
 .fab .tip { right: 0; color: #eaf0ff; background: #16264d; }
 .wfab .tip { left: 0; color: #06281a; background: #eafff3; }
 .wfab { position: fixed; width: 56px; height: 56px; box-shadow: 0 14px 34px #25d36666, 0 0 0 1px #ffffff24; }
-.fab .tip, .wfab .tip { transition: opacity 0.25s ease, transform 0.25s ease; }
 /* as the page moves they step back: compact size, spoken line hidden, still tappable */
-body.fabs-shrunk .wfab { width: 48px; height: 48px; }
 body.fabs-shrunk .fab .tip, body.fabs-shrunk .wfab .tip { opacity: 0; pointer-events: none; }
 body.fabs-ghost .fab, body.fabs-ghost .wfab { opacity: 0.9; transform: none; }
 @media (max-width: 700px) {
