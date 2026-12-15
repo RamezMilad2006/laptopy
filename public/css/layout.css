@@ -50,12 +50,17 @@
 .stats { display: flex; gap: 32px; margin-top: 34px; flex-wrap: wrap; font-size: 13px; color: #c6d3f0; }
 .stats b { display: block; font-size: 24px; color: #fff; }
 .hv { position: relative; }
-.lap3d { position: relative; width: 100%; aspect-ratio: 1.28 / 1; }
-.lap3d canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 0.9s ease; }
+.lap3d { position: relative; z-index: 0; width: 100%; aspect-ratio: 1.28 / 1; } /* its own stacking context: the canvas cannot climb over the hero's badges */
+.lap3d canvas { position: absolute; inset: 0; z-index: 2; display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 0.9s ease; }
 .lap3d.ready canvas { opacity: 1; }
-.lap3d-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+/* the poster is the first paint; the canvas fades in above it and the poster fades away underneath */
+.lap3d-poster { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: contain; transition: opacity 0.6s ease; }
+.lap3d.ready .lap3d-poster { opacity: 0; }
+/* if the scene gives up (a device that cannot keep up), the poster must come back - it was staying invisible
+   behind a canvas that had just been switched off, which left the hero empty */
+.lap3d.poster .lap3d-poster { opacity: 1; }
 .lap3d.poster canvas { display: none; }
-.fl { position: absolute; padding: 8px 14px; font-size: 13px; font-weight: 600; color: var(--navy); background: #fff; border-radius: 12px; box-shadow: 0 10px 30px #0004; }
+.fl { position: absolute; z-index: 3; padding: 8px 14px; font-size: 13px; font-weight: 600; color: var(--navy); background: #fff; border-radius: 12px; box-shadow: 0 10px 30px #0004; }
 .fl.a { top: 6%; left: -4%; }
 .fl.b { bottom: 4%; left: 2%; }
 @media (max-width: 820px) { .hi { grid-template-columns: 1fr; } .hv { margin-top: 8px; } .fl { display: none; } }
@@ -199,12 +204,14 @@ main.wrap { padding-top: 40px; padding-bottom: 20px; }
 .hr .btn.primary { min-height: 38px; padding: 0 16px; border-radius: 999px; }
 .tabs .tab-robin { display: none; }
 
-/* Google's sign-in widget is an iframe with its own white background, which read as a white box on the dark
-   bar. It is now cropped into our own pill: fixed 200x40 iframe, shifted inside a 172x38 rounded container,
-   so only the button itself shows and its radius matches everything else in the header. */
-.auth { flex: none; overflow: hidden; max-width: 176px; }
-.auth #gbtn { flex: 0 0 172px; max-width: 172px; contain: paint; position: relative; display: flex; align-items: center; justify-content: center; width: 172px; height: 38px; overflow: hidden; border-radius: 999px; background: #0b1838; box-shadow: inset 0 0 0 1px var(--line); }
-.auth #gbtn iframe { display: block !important; width: 200px !important; height: 40px !important; margin-left: -14px; border-radius: 999px; color-scheme: dark; }
+/* Sign-in is our own control: a person icon and "تسجيل دخول". Google's own button is rendered into #gbtn, which
+   sits invisibly on top of it, so a tap still runs Google's real sign-in flow while the visible control is ours. */
+.auth { position: relative; flex: none; max-width: 176px; }
+.auth .btn.login { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 15px; border-radius: 999px; font-size: 13.5px; font-weight: 600; color: #eaf0ff; background: #ffffff14; border: 1px solid var(--line); white-space: nowrap; }
+.auth .btn.login:hover { background: #ffffff22; border-color: #ffffff3d; }
+.auth .btn.login svg { width: 16px; height: 16px; }
+.auth #gbtn { position: absolute; inset: 0; overflow: hidden; opacity: 0.01; border-radius: 999px; }
+.auth #gbtn iframe { width: 100% !important; height: 100% !important; border: 0; }
 
 @media (max-width: 700px) {
   .ann { padding: 3px 10px; font-size: 11.5px; }
@@ -219,7 +226,7 @@ main.wrap { padding-top: 40px; padding-bottom: 20px; }
   .hero .row { display: none; } /* Robin is in the nav row and in the floating pair; no big hero buttons */
   .hero h1 { margin-bottom: 12px; }
   .pill { margin-bottom: 10px; font-size: 12.5px; }
-  .auth #gbtn { flex: 0 0 44px; width: 44px; max-width: 44px; height: 38px; } /* icon only: the row stays on one line */
-  .auth #gbtn iframe { margin-left: -78px; }
+  .auth .btn.login { padding: 0 12px; font-size: 12.5px; } /* the words stay, the row stays on one line */
+  .auth .btn.login span { display: inline; }
   .ft { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
 }

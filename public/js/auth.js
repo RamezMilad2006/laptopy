@@ -55,6 +55,16 @@ export function mountGoogleButton(el) {
   window.google.accounts.id.renderButton(el, { theme: 'filled_black', size: 'large', shape: 'pill', text: 'signin', width: 200 });
 }
 
+/** Fallback for the visible sign-in control when Google's own button is not covering it (script still loading). */
+export function googleSignIn() {
+  const g = window.google?.accounts?.id;
+  if (!g) {
+    toast('Sign-in is still loading. Try again in a moment.', 'error');
+    return;
+  }
+  g.prompt?.();
+}
+
 export async function signOut() {
   await api.logout().catch(() => {});
   window.google?.accounts?.id?.disableAutoSelect();

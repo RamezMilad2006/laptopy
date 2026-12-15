@@ -6,6 +6,7 @@ import { state, store, visibleLaptops } from '../state.js';
 import { compareButtonHTML, orderLinkHTML } from './laptopCard.js';
 
 const STORAGE_KEY = 'laptopy-robin';
+const ROBIN_TIP = 'أنا روبن وموجود هنا لمساعدتك';
 const MAX_HISTORY = 12;
 const QUICK = [
   'Laptop for study and browsing under 10,000 EGP',
@@ -20,6 +21,26 @@ const greetingText = () =>
 /** Arabic first, with the English line in its own left-to-right block so punctuation stays correct. */
 const greetingHTML = () =>
   `<div class="m a" dir="auto"><div class="txt">${richText(greetingText())}<div dir="ltr" class="en">You can also chat with me in English.</div></div></div>`;
+
+/**
+ * The line beside the Robin ball writes itself out when the site opens, stays, then folds back into the ball.
+ * Reduced motion gets the finished line with no typing.
+ */
+function typeTip() {
+  const el = document.querySelector('.fab .tip');
+  if (!el) return;
+  if (reducedMotion()) {
+    el.textContent = ROBIN_TIP;
+    return;
+  }
+  let i = 0;
+  const step = () => {
+    i += 1;
+    el.textContent = ROBIN_TIP.slice(0, i);
+    if (i < ROBIN_TIP.length) setTimeout(step, 55);
+  };
+  setTimeout(step, 350);
+}
 
 function save() {
   try {
@@ -201,7 +222,9 @@ function morph(panel, fab, direction) {
     panel.style.transform = 'translate(0, 0) scale(1, 1)';
     panel.style.borderRadius = '';
     panel.style.opacity = '1';
-    setTimeout(() => panel.classList.remove('flying'), 130); // the contents settle in behind the shape
+    // the contents appear once the shape has finished travelling: their first paint (text, chips, input)
+    // used to land in the middle of the transform and cost a frame
+    setTimeout(() => panel.classList.remove('flying'), MORPH_MS);
     setTimeout(() => { panel.style.transition = ''; panel.style.transform = ''; }, MORPH_MS + 60);
   } else {
     panel.style.transition = `transform ${MORPH_MS}ms ${MORPH_EASE}, border-radius ${MORPH_MS}ms ${MORPH_EASE}, opacity 160ms linear`;
@@ -256,7 +279,7 @@ export function initChat() {
   $('#bot').innerHTML = `
     <a class="wfab" href="${esc(waLink(s.whatsapp, 'مرحباً 👋'))}" target="_blank" rel="noopener" aria-label="Chat with the team on WhatsApp">${ICONS.wa}<span class="tip" dir="rtl" lang="ar">كلمنا على واتساب</span></a>
     <button type="button" class="fab" id="fab" data-action="open-chat" aria-haspopup="dialog" aria-expanded="false" aria-label="Chat with Robin, our AI laptop expert">
-      <span class="pulse"></span>${ROBOT}<span class="tip" dir="rtl" lang="ar">أنا هنا لمساعدتك</span>
+      <span class="pulse"></span>${ROBOT}<span class="tip" dir="rtl" lang="ar"></span>
     </button>
     <section class="panel" id="panel" role="dialog" aria-label="Chat with Robin">
       <div class="ph">
@@ -272,6 +295,7 @@ export function initChat() {
       <a class="wl" href="${esc(waLink(s.whatsapp))}" target="_blank" rel="noopener">${ICONS.wa} Prefer to talk to our team? WhatsApp us</a>
     </section>`;
   renderMessages();
+  typeTip();
 
   onClick('open-chat', openChat);
   onClick('close-chat', closeChat);

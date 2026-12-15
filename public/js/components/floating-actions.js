@@ -45,8 +45,8 @@ export function initFloatingActions() {
     // a lighter touch than before: they stay readable while the page moves, they just step back
     body.classList.add('fabs-ghost');
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => body.classList.remove('fabs-ghost'), SCROLL_IDLE_MS);
-    update();
+    idleTimer = setTimeout(() => { body.classList.remove('fabs-ghost'); schedule(); }, SCROLL_IDLE_MS);
+    schedule();
   };
 
   const foldTips = () => {
@@ -56,9 +56,16 @@ export function initFloatingActions() {
   let tipsTimer = setTimeout(foldTips, TIPS_VISIBLE_MS);
   window.addEventListener('scroll', foldTips, { passive: true, once: true });
 
+  // One measurement per frame at most: the catalogue inserts cards in bursts, and re-measuring on every DOM
+  // mutation was forcing a layout each time (a long task you could feel as a stutter).
+  let frame = 0;
+  const schedule = () => {
+    if (frame) return;
+    frame = requestAnimationFrame(() => { frame = 0; update(); });
+  };
   window.addEventListener('scroll', onScroll, { passive: true });
-  window.addEventListener('resize', update, { passive: true });
+  window.addEventListener('resize', schedule, { passive: true });
   // the shop view is redrawn when filters change, so re-check whenever the DOM changes
-  if ('MutationObserver' in window) new MutationObserver(update).observe(body, { childList: true, subtree: true });
+  if ('MutationObserver' in window) new MutationObserver(schedule).observe(body, { childList: true, subtree: true });
   update();
 }

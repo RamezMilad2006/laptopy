@@ -41,7 +41,9 @@ export function renderAuth() {
       <span class="uname">${esc(u.name)}</span>${u.isAdmin ? '<span class="badge admin">Admin</span>' : ''}
       <button type="button" data-action="signout">Sign out</button>`;
   } else if (state.config.googleClientId) {
-    el.innerHTML = '<div id="gbtn"></div>';
+    // Our own control: a person icon and "تسجيل دخول". Google's button is rendered underneath it, invisible but
+    // on top, so a tap still runs Google's real sign-in flow - nothing about the sign-in itself changed.
+    el.innerHTML = `<button type="button" class="btn login" data-action="google-signin">${ICONS.user}<span>تسجيل دخول</span></button><div id="gbtn" aria-hidden="true"></div>`;
     mountGoogleButton($('#gbtn'));
   } else if (state.config.devAuth) {
     el.innerHTML = '<button type="button" data-action="dev-login">Dev sign in</button>';

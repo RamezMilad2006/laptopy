@@ -1,7 +1,8 @@
 import { api } from './api.js';
-import { devSignIn, initAuth, signOut } from './auth.js';
+import { devSignIn, googleSignIn, initAuth, signOut } from './auth.js';
 import { initChat } from './components/chat.js';
 import { initFloatingActions } from './components/floating-actions.js';
+import { initImageWarm } from './components/image-warm.js';
 import { placeLaptop } from './components/laptop3d.js';
 import { syncCompareButtons } from './components/laptopCard.js';
 import { ensureFull, loadCatalogue, loadCompare, loadDevice, reloadLaptops } from './data.js';
@@ -120,6 +121,7 @@ function registerHandlers() {
   });
   onClick('toggle-compare', (el) => toggleCompare(el.dataset.id));
   onClick('signout', signOut);
+  onClick('google-signin', googleSignIn);
   onClick('dev-login', devSignIn);
   registerShopHandlers();
   registerCompareHandlers();
@@ -153,6 +155,7 @@ async function boot() {
   renderPage({ animate: true });
   initChat();
   initFloatingActions();
+  initImageWarm();
   window.addEventListener('hashchange', () => go(routeFromHash()));
   initAuth();
 }

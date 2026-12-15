@@ -25,6 +25,7 @@ export const ICONS = {
   external: stroke('<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>'),
   doc: stroke('<path d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5"/>'),
   filter: stroke('<path d="M4 6h16M7 12h10M10 18h4"/>'),
+  user: stroke('<circle cx="12" cy="8" r="3.600"/><path d="M4.500 20a7.500 7.500 0 0 1 15 0"/>'),
 };
 
 /** The Laptopy mark (white circle + laptop), drawn as vector so it stays sharp at any size. */

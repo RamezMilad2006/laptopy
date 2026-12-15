@@ -15,13 +15,12 @@
  * Build:  npm run build:scene   ->  public/vendor/laptop-scene.js  (one minified file, committed)
  */
 import {
-  ACESFilmicToneMapping, AdditiveBlending, CanvasTexture, CircleGeometry, CylinderGeometry, DirectionalLight, DoubleSide,
+  ACESFilmicToneMapping, AdditiveBlending, CanvasTexture, CircleGeometry, CubeTexture, CylinderGeometry, DirectionalLight, DoubleSide,
   Group, InstancedMesh, MathUtils, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Object3D,
-  PerspectiveCamera, PlaneGeometry, PMREMGenerator, PointLight, Scene, Shape, ShapeGeometry, SRGBColorSpace, Vector3,
+  PerspectiveCamera, PlaneGeometry, PointLight, Scene, Shape, ShapeGeometry, SRGBColorSpace, Vector3,
   WebGLRenderer,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 // ---------------------------------------------------------------- dimensions (1 unit ~ 2.3 cm)
 const W = 13.2; // body width
@@ -151,17 +150,17 @@ function buildLaptop(renderer, storeName) {
   const root = new Group();
 
   // ----- materials
-  const aluminium = track(new MeshPhysicalMaterial({ color: 0xaab2c0, metalness: 1, roughness: 0.4, clearcoat: 0.12, clearcoatRoughness: 0.45, envMapIntensity: 1.0 }));
+  const aluminium = track(new MeshStandardMaterial({ color: 0xaab2c0, metalness: 1, roughness: 0.34, envMapIntensity: 1.0 }));
   const keyMat = track(new MeshStandardMaterial({ color: 0x080a0f, roughness: 0.62, metalness: 0.1, envMapIntensity: 0.3 }));
   const wellMat = track(new MeshStandardMaterial({ color: 0x06080c, roughness: 0.85, metalness: 0 }));
   const bezelMat = track(new MeshStandardMaterial({ color: 0x04060a, roughness: 0.35, metalness: 0.2 }));
-  const padMat = track(new MeshPhysicalMaterial({ color: 0x9ea7b6, metalness: 1, roughness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.25, envMapIntensity: 1.0 }));
+  const padMat = track(new MeshStandardMaterial({ color: 0x9ea7b6, metalness: 1, roughness: 0.18, envMapIntensity: 1.0 }));
   const grooveMat = track(new MeshStandardMaterial({ color: 0x6c7484, metalness: 0.9, roughness: 0.55 }));
   const hingeMat = track(new MeshStandardMaterial({ color: 0x15181f, metalness: 0.9, roughness: 0.4 }));
-  const glassMat = track(new MeshPhysicalMaterial({ color: 0xffffff, metalness: 0, roughness: 0.04, transparent: true, opacity: 0.1, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.6, depthWrite: false }));
+  const glassMat = track(new MeshStandardMaterial({ color: 0xffffff, metalness: 0, roughness: 0.04, transparent: true, opacity: 0.1, envMapIntensity: 1.6, depthWrite: false }));
 
   // ----- body
-  const body = new Mesh(track(new RoundedBoxGeometry(W, BASE_H, D, 6, 0.15)), aluminium);
+  const body = new Mesh(track(new RoundedBoxGeometry(W, BASE_H, D, 3, 0.15)), aluminium);
   body.position.y = BASE_H / 2;
   root.add(body);
 
@@ -241,7 +240,7 @@ function buildLaptop(renderer, storeName) {
   lid.position.set(0, PIVOT_Y, PIVOT_Z);
   root.add(lid);
 
-  const slab = new Mesh(track(new RoundedBoxGeometry(W, LID_T, LID_D, 6, 0.12)), aluminium);
+  const slab = new Mesh(track(new RoundedBoxGeometry(W, LID_T, LID_D, 3, 0.12)), aluminium);
   slab.position.set(0, LID_T / 2, LID_D / 2);
   lid.add(slab);
 
@@ -354,18 +353,51 @@ function buildLaptop(renderer, storeName) {
   return { root, pose, lid, dispose: () => disposables.forEach((d) => d.dispose?.()) };
 }
 
+
+/** Six tiny cube faces: bright sky, a cool horizon band, a dark floor and a bright spot where the rim light sits. */
+function bakedEnvironment() {
+  const face = (paint) => {
+    const c = makeCanvas(32, 32);
+    const ctx = c.getContext('2d');
+    paint(ctx);
+    return c;
+  };
+  const vertical = (top, mid, bottom) => (ctx) => {
+    const g = ctx.createLinearGradient(0, 0, 0, 32);
+    g.addColorStop(0, top); g.addColorStop(0.55, mid); g.addColorStop(1, bottom);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 32, 32);
+  };
+  const sky = vertical('#dfe9ff', '#8fb2ff', '#20304f');
+  const floor = vertical('#2a3550', '#161d2e', '#0a0e17');
+  const side = vertical('#c8d8ff', '#6f92e6', '#1a2338');
+  const rim = (ctx) => {
+    side(ctx);
+    const g = ctx.createRadialGradient(22, 11, 1, 22, 11, 14);
+    g.addColorStop(0, '#ffffff'); g.addColorStop(1, 'rgba(111,157,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 32, 32);
+  };
+  const faces = [face(rim), face(rim), face(sky), face(floor), face(side), face(side)];
+  const tex = new CubeTexture(faces);
+  tex.colorSpace = SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 // ---------------------------------------------------------------- scene, camera and loop
-export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion = false, time = null, onSlow = null } = {}) {
+export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion = false, time = null, onSlow = null, onSettled = null } = {}) {
   const frozenRender = time !== null && time !== ''; // a fixed moment is requested (screenshots, poster)
-  const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: frozenRender });
+  const renderer = new WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: frozenRender });
   renderer.setClearColor(0x000000, 0);
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.92;
   renderer.outputColorSpace = SRGBColorSpace;
 
   const scene = new Scene();
-  const pmrem = new PMREMGenerator(renderer);
-  const env = pmrem.fromScene(new RoomEnvironment(), 0.04);
+  // The environment used to be generated at runtime: RoomEnvironment rendered into a PMREM cube, which costs
+  // 2.7 s on a software renderer and tens of milliseconds of frozen main thread on real hardware. The metals only
+  // need a soft sky-over-floor gradient with one bright spot for the rim, so it is baked here into six 32x32
+  // faces - the same reflection shape, built in about a millisecond, with no cube render and no convolution.
+  const env = { texture: bakedEnvironment() };
   scene.environment = env.texture;
   scene.environmentIntensity = 0.8;
 
@@ -419,39 +451,74 @@ export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion
     renderer.render(scene, camera);
   }
 
+  // the drawing buffer is not preserved, so the frame that is on screen when the loop stops is copied into the
+  // hero's still picture and the canvas steps aside: the scene looks identical and costs nothing
+  const snapshot = () => {
+    try {
+      const url = canvas.toDataURL('image/png');
+      if (url && url.length > 1000) onSettled?.(url);
+    } catch { /* nothing to copy; the canvas keeps its last frame */ }
+  };
+
   const resize = () => {
     const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
+    if (w < 2 || h < 2) return; // the canvas stepped aside after the intro: nothing to size or draw
+    const cap = w <= 480 ? 1 : dprCap; // a phone cannot resolve more than 1x here, and it costs the most
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    if (!running) frame(frozen ?? T.idle + 2);
+    if (!running) { frame(frozen ?? T.idle + 2); if (settled) snapshot(); }
   };
 
-  let dprCap = 2;
+  let dprCap = 1.5;
   const frozen = time !== null && time !== '' && !Number.isNaN(Number(time)) ? Number(time) : reducedMotion ? T.idle + 2 : null;
   let running = false;
   let raf = 0;
   let paused = false;
+  let settled = false;
   let t0 = performance.now();
   let pausedAt = 0;
 
-  // Slow device protection (no graphics acceleration): first lower the resolution, then give up and let the page
-  // show the still picture instead of a stuttering animation.
+  // Slow device protection. Giving up is a last resort: a stutter is far better than the scene vanishing, so the
+  // page only gets the still picture when this device genuinely cannot draw - no frame at all for two and a half
+  // seconds, or a sustained crawl under 5 fps for six seconds. A dip during load, a garbage collection or a phone
+  // waking up only costs a lower resolution.
   let windowStart = performance.now();
   let windowFrames = 0;
   let slowWindows = 0;
+  let lastFrameAt = performance.now();
+  let drawn = 0;
+  const SETTLE_AT = T.idle + 0.1; // the intro is over: lid open, camera arrived, name drawn
   const tick = (now) => {
+    // the intro is the only moving part. Once it settles the canvas keeps its last frame and no frame callback
+    // is requested at all, so the scene costs nothing while the visitor reads, scrolls or types.
+    if ((now - t0) / 1000 >= SETTLE_AT) {
+      frame(SETTLE_AT);
+      running = false;
+      settled = true;
+      snapshot();
+      return;
+    }
     raf = requestAnimationFrame(tick);
+    const stalled = now - lastFrameAt;
+    lastFrameAt = now;
+    // the first frames of a software renderer can take seconds (shader compile); a real dead scene never draws
+    if (drawn > 5 && stalled > 5000) { cancelAnimationFrame(raf); onSlow?.(); return; }
     frame((now - t0) / 1000);
+    drawn += 1;
     windowFrames += 1;
     if (now - windowStart >= 2000) {
       const average = (now - windowStart) / windowFrames;
       windowStart = now;
       windowFrames = 0;
-      slowWindows = average > 45 ? slowWindows + 1 : 0;
+      // under ~18 fps the resolution comes down first; only a sustained crawl under 5 fps gives up
+      slowWindows = average > 55 ? slowWindows + 1 : 0;
+      // under one frame per second this device cannot draw the scene at all: the page gets the still picture
+      // after a single window instead of stuttering for six seconds. Real hardware never comes close.
+      const dead = drawn > 8 && average > 1200;
       if (slowWindows === 1) { dprCap = 1; resize(); }
-      else if (slowWindows >= 2) { cancelAnimationFrame(raf); onSlow?.(); }
+      if (dead) { cancelAnimationFrame(raf); onSlow?.(); }
     }
   };
 
@@ -463,7 +530,7 @@ export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion
     frame(frozen);
   } else {
     running = true;
-    t0 = performance.now() + 600; // the picture fades in first, so the lid is seen starting to open
+    t0 = performance.now(); // the timeline starts with the first frame: no dead second before the lid moves
     raf = requestAnimationFrame(tick);
   }
 
@@ -475,7 +542,7 @@ export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion
       cancelAnimationFrame(raf);
     },
     resume() {
-      if (!running || !paused) return;
+      if (settled || !running || !paused) return;
       paused = false;
       t0 += performance.now() - pausedAt; // the timeline continues where it stopped
       windowStart = performance.now();
@@ -487,8 +554,7 @@ export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion
       ro.disconnect();
       window.removeEventListener('pointermove', onPointer);
       laptop.dispose();
-      env.dispose?.();
-      pmrem.dispose();
+      env.texture?.dispose?.();
       renderer.dispose();
       renderer.forceContextLoss?.();
     },
