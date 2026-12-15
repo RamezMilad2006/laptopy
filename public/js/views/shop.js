@@ -285,7 +285,11 @@ export function registerShopHandlers() {
     el.setAttribute('aria-expanded', String(state.filtersOpen));
   });
 
-  onClick('show-more', async () => {
+  onClick('show-more', async (el) => {
+    // a second tap while the next page is still loading used to append the same rows twice
+    if (el.dataset.busy === '1') return;
+    el.dataset.busy = '1';
+    el.setAttribute('aria-disabled', 'true');
     const before = state.page.length;
     await loadCatalogue({ append: true });
     const added = state.page.slice(before);

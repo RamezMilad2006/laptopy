@@ -3,7 +3,7 @@ import { after, before, describe, it } from 'node:test';
 import { parseSse, startServer } from '../support/helpers.js';
 import { extractBudget, LocalAdvisor } from '../../src/services/local-advisor.service.js';
 import { compareLaptops, num, toGB } from '../../shared/specs.js';
-import { trimToConversation } from '../../src/services/advisor.service.js';
+import { AdvisorService, trimToConversation } from '../../src/services/advisor.service.js';
 
 const stock = [
   { brand: 'Lenovo', model: 'IdeaPad Slim 3', price: 18500, cpu: 'Intel Core i5-12450H', ram: '8GB', storage: '512GB SSD', screen: '15.6" FHD', gpu: 'Integrated', battery: '8h', weight: '1.6kg' },
@@ -92,6 +92,49 @@ describe('local advisor', () => {
     const text = advisor.compareSummary(stock.slice(0, 2), { lang: 'en' });
     assert.match(text, /Best overall/);
     assert.match(text, /Lowest price: \*\*Lenovo IdeaPad Slim 3\*\*/);
+  });
+});
+
+describe('a conversation with history', () => {
+  const local = new LocalAdvisor({ currency: 'EGP' });
+  // a provider that fails, which is how the fallback path is reached in production
+  const down = { streamText: async () => { throw new Error('AI provider 503'); }, complete: async () => '' };
+  const service = new AdvisorService({ provider: down, local, storeName: 'Laptopy', currency: 'EGP' });
+  const run = async (messages) => {
+    let out = '';
+    const result = await service.streamChat({ messages, laptops: stock, onDelta: (t) => { out += t; } });
+    return { out, mode: result.mode };
+  };
+
+  it('answers the newest question, not the one asked before it', async () => {
+    const { out, mode } = await run([
+      { role: 'user', content: 'الضمان كام؟' },
+      { role: 'assistant', content: 'الضمان 3 شهور على الجهاز وشهر على البطارية.' },
+      { role: 'user', content: 'فيه تقسيط؟' },
+    ]);
+    assert.equal(mode, 'local');
+    assert.match(out, /تقسيط/, 'the answer is about installments');
+    assert.doesNotMatch(out, /الضمان 3 شهور على الجهاز/, 'not the warranty answer again');
+  });
+
+  it('answers a device question after a factual one', async () => {
+    const { out } = await run([
+      { role: 'user', content: 'الجهاز جديد ولا مستعمل؟' },
+      { role: 'assistant', content: 'الأجهزة استيراد مستعملة بحالة زي الجديدة.' },
+      { role: 'user', content: 'عايز لابتوب للجيمنج في حدود 30000 جنيه' },
+    ]);
+    assert.match(out, /للجيمنج/, 'answers the gaming question');
+    assert.doesNotMatch(out, /استيراد مستعملة بحالة زي الجديدة/, 'not the condition answer again');
+  });
+
+  it('still uses the earlier turn when the follow-up depends on it', async () => {
+    const { out } = await run([
+      { role: 'user', content: 'عايز لابتوب للجيمنج' },
+      { role: 'assistant', content: 'للجيمنج أهم حاجة كارت شاشة مخصص.' },
+      { role: 'user', content: 'طب وفيه حاجة أرخص؟' },
+    ]);
+    assert.match(out, /أرخص/, 'answers the follow-up about price');
+    assert.match(out, /للجيمنج|TUF Gaming/, 'keeps the gaming context from the turn before');
   });
 });
 

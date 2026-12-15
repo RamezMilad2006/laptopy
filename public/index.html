@@ -16,6 +16,9 @@
   <!-- The first page of the catalogue starts downloading with the HTML instead of after the JavaScript,
        so the cards can be drawn the moment the app boots. Same URL the shop requests on load. -->
   <link rel="preload" href="/api/laptops?limit=24&offset=0" as="fetch" crossorigin="anonymous">
+  <!-- The hero picture is the first thing a visitor should see; it downloads with the HTML, not after the
+       JavaScript has booted the page. -->
+  <link rel="preload" href="/assets/laptop-poster.webp" as="image" fetchpriority="high">
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/layout.css">
   <link rel="stylesheet" href="/css/components.css">

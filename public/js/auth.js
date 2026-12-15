@@ -52,7 +52,7 @@ export async function initAuth() {
 /** Draws Google's official button into `el` (only once the script is ready). */
 export function mountGoogleButton(el) {
   if (!gisReady || !el) return;
-  window.google.accounts.id.renderButton(el, { theme: 'filled_black', size: 'medium', shape: 'pill', text: 'signin' });
+  window.google.accounts.id.renderButton(el, { theme: 'filled_black', size: 'large', shape: 'pill', text: 'signin', width: 200 });
 }
 
 export async function signOut() {

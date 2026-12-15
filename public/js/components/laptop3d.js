@@ -36,8 +36,10 @@ function createHost() {
   host.className = 'lap3d';
   host.id = 'lap';
   host.setAttribute('aria-hidden', 'true');
+  // The poster is on screen from the first paint: it is the finished scene, 42 KB, and it means the hero is
+  // never an empty slot while the 3D bundle is fetched. The canvas fades in over it when the scene is ready.
   host.innerHTML =
-    '<canvas class="lap3d-canvas"></canvas><img class="lap3d-poster" src="/assets/laptop-poster.webp" alt="" width="1400" height="1094" fetchpriority="high" hidden>';
+    '<canvas class="lap3d-canvas"></canvas><img class="lap3d-poster" src="/assets/laptop-poster.webp" alt="" width="1400" height="1094" fetchpriority="high" decoding="async">';
 
   // save battery: stop drawing while the laptop is off-screen or the tab is hidden
   if ('IntersectionObserver' in window) {
@@ -60,8 +62,20 @@ function usePoster() {
   host.querySelector('img').hidden = false;
 }
 
+/**
+ * A phone cannot draw this scene smoothly: it is a full 3D render, and on a mid-range device it stutters even
+ * after it loads. Below 700 px wide, or on a device that reports 4 GB of memory or less, the poster stays and
+ * the 3D bundle is never fetched at all - the hero is then instant and perfectly smooth, and nothing downloads.
+ */
+function keepPosterOnly() {
+  const small = window.matchMedia('(max-width: 700px)').matches;
+  const lowMemory = (navigator.deviceMemory ?? 8) <= 4;
+  return small || lowMemory;
+}
+
 async function start(storeName) {
   const forced = new URLSearchParams(location.search).has('lapt'); // screenshots / poster generation
+  if (!forced && keepPosterOnly()) return usePoster();
   const gpu = graphicsInfo();
   if (!gpu.ok || (gpu.software && !forced)) return usePoster();
   await whenIdle();

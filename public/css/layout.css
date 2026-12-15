@@ -189,3 +189,37 @@ main.wrap { padding-top: 40px; padding-bottom: 20px; }
 }
 
 
+
+/* ---------- Design pass: a tighter header that sits higher ---------- */
+.ann { padding: 5px 12px; font-size: 12px; }
+.hd { padding: 8px var(--gutter); gap: 10px 18px; box-shadow: 0 10px 30px #00000026; }
+.brand svg { width: 32px; height: 32px; }
+.brand span { font-size: 20px; }
+.tabs button { padding: 8px 14px; border-radius: 999px; font-size: 14px; }
+.hr .btn.primary { min-height: 38px; padding: 0 16px; border-radius: 999px; }
+.tabs .tab-robin { display: none; }
+
+/* Google's sign-in widget is an iframe with its own white background, which read as a white box on the dark
+   bar. It is now cropped into our own pill: fixed 200x40 iframe, shifted inside a 172x38 rounded container,
+   so only the button itself shows and its radius matches everything else in the header. */
+.auth { flex: none; overflow: hidden; max-width: 176px; }
+.auth #gbtn { flex: 0 0 172px; max-width: 172px; contain: paint; position: relative; display: flex; align-items: center; justify-content: center; width: 172px; height: 38px; overflow: hidden; border-radius: 999px; background: #0b1838; box-shadow: inset 0 0 0 1px var(--line); }
+.auth #gbtn iframe { display: block !important; width: 200px !important; height: 40px !important; margin-left: -14px; border-radius: 999px; color-scheme: dark; }
+
+@media (max-width: 700px) {
+  .ann { padding: 3px 10px; font-size: 11.5px; }
+  .hd { position: sticky; top: 0; padding: 6px 14px 8px; gap: 6px 10px; }
+  .brand svg { width: 28px; height: 28px; }
+  .brand span { font-size: 18px; }
+  .tabs { margin-top: 2px; gap: 4px; }
+  .tabs button { padding: 7px 12px; font-size: 13px; border-radius: 999px; }
+  .tabs .tab-robin { display: inline-flex; align-items: center; gap: 6px; }
+  .tabs .tab-robin svg { width: 14px; height: 14px; }
+  .hero { padding: 18px 16px 36px; }
+  .hero .row { display: none; } /* Robin is in the nav row and in the floating pair; no big hero buttons */
+  .hero h1 { margin-bottom: 12px; }
+  .pill { margin-bottom: 10px; font-size: 12.5px; }
+  .auth #gbtn { flex: 0 0 44px; width: 44px; max-width: 44px; height: 38px; } /* icon only: the row stays on one line */
+  .auth #gbtn iframe { margin-left: -78px; }
+  .ft { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+}

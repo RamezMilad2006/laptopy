@@ -128,7 +128,7 @@ summary { cursor: pointer; margin-bottom: 6px; color: var(--ac-2); font-weight: 
 .wfab { left: 20px; display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: var(--wa); box-shadow: 0 10px 28px #25d36688; text-decoration: none; }
 .wfab svg { width: 28px; height: 28px; }
 
-.panel { position: fixed; right: 20px; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); z-index: 30; display: none; flex-direction: column; width: 390px; max-width: calc(100vw - 24px); height: 620px; max-height: calc(100% - 40px); overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 20px 60px #0005; }
+.panel { position: fixed; right: 20px; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); z-index: 30; display: none; flex-direction: column; width: 376px; max-width: calc(100vw - 24px); height: 540px; max-height: calc(100% - 40px); overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 24px 64px #00000073; will-change: transform, opacity; transform-origin: center center; }
 .panel.show { display: flex; }
 .ph { display: flex; align-items: center; gap: 12px; padding: 14px 16px; padding-top: max(14px, env(safe-area-inset-top, 0px)); color: #fff; background: linear-gradient(135deg, var(--navy), var(--ac-d)); }
 .ph > div:nth-child(2) { flex: 1; }
@@ -155,7 +155,8 @@ summary { cursor: pointer; margin-bottom: 6px; color: var(--ac-2); font-weight: 
 @media (max-width: 520px) {
   .fab .tip { display: none; }
   .fab { padding: 0 17px; }
-  .panel { right: 0; bottom: 0; width: 100%; max-width: 100%; height: 100%; max-height: 100%; border-radius: 0; }
+  /* a floating card, not a full-screen sheet: it opens out of the Robin ball and leaves the page visible around it */
+  .panel { right: 14px; left: 14px; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); width: auto; max-width: none; height: min(66vh, 520px); max-height: calc(100% - 130px); border-radius: 22px; }
 }
 
 /* ---------- Admin ---------- */
@@ -409,3 +410,55 @@ body.fabs-over-card .fab, body.fabs-over-card .wfab { opacity: 0.55; }
 body.fabs-over-card .fab { right: 10px; }
 body.fabs-over-card .wfab { left: 10px; }
 @media (prefers-reduced-motion: reduce) { .fab, .wfab { transition: none; } }
+
+/* ---------- Design pass: the floating pair ---------- */
+.fab, .wfab { bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
+.fab { height: 56px; padding: 0 18px 0 14px; border-radius: 999px; box-shadow: 0 14px 34px #00000059, 0 0 0 1px #ffffff1f; }
+.fab .tip { font-size: 14px; font-weight: 600; display: inline; }
+.wfab { position: fixed; width: 56px; height: 56px; box-shadow: 0 14px 34px #25d36666, 0 0 0 1px #ffffff24; }
+.wfab .tip {
+  position: absolute; left: calc(100% + 10px); top: 50%; transform: translateY(-50%);
+  padding: 8px 12px; font-size: 13px; font-weight: 600; white-space: nowrap; color: #06281a;
+  background: #eafff3; border-radius: 999px; box-shadow: 0 8px 20px #00000040;
+}
+.fab .tip, .wfab .tip { transition: opacity 0.25s ease, transform 0.25s ease; }
+/* as the page moves they step back: compact size, spoken line hidden, still tappable */
+body.fabs-shrunk .fab { height: 48px; padding: 0 12px; }
+body.fabs-shrunk .wfab { width: 48px; height: 48px; }
+body.fabs-shrunk .fab .tip, body.fabs-shrunk .wfab .tip { opacity: 0; pointer-events: none; }
+body.fabs-ghost .fab, body.fabs-ghost .wfab { opacity: 0.9; transform: none; }
+@media (max-width: 700px) {
+  /* on a phone the two lines sit above their own button, one per corner, so they never meet */
+  .fab .tip { position: absolute; right: 0; bottom: calc(100% + 8px); width: max-content; max-width: 58vw; padding: 7px 11px; font-size: 12.5px; color: #eaf0ff; background: #16264d; border-radius: 12px; box-shadow: 0 8px 20px #00000059; white-space: nowrap; }
+  .wfab .tip { left: 0; bottom: calc(100% + 8px); top: auto; transform: none; width: max-content; max-width: 58vw; padding: 7px 11px; font-size: 12.5px; border-radius: 12px; white-space: nowrap; }
+  body.fabs-shrunk .fab .tip, body.fabs-shrunk .wfab .tip { transform: translateY(4px); }
+  body.fabs-over-card .fab, body.fabs-over-card .wfab { opacity: 0.72; }
+}
+
+/* ---------- Design pass: buttons, cards and vertical rhythm ---------- */
+.btn { border-radius: 999px; font-weight: 600; }
+.btn.small { border-radius: 999px; }
+.btn.primary { box-shadow: 0 8px 22px #3b6fe855; }
+.wab { border-radius: 14px; }
+.card { border-radius: 18px; box-shadow: 0 12px 30px #00000024; }
+.card:hover { box-shadow: 0 22px 50px #00000059, 0 0 0 1px #4f8cff55; }
+.sec h2 { font-size: 24px; letter-spacing: -0.02em; }
+.panel { border-radius: 22px; }
+
+/* ---------- the Robin ball grows into the window ----------
+   The panel is laid out at its final size, then transformed onto the ball's rectangle for one frame and
+   released: the ball appears to travel to the middle of the screen and open out. Its contents fade in just
+   after the shape lands, so the movement reads as one object rather than a window with text sliding around. */
+/* during the flight the card keeps its blue header (so it reads as the window opening, not a blank shape) and
+   the body settles in behind it */
+.panel.flying .chat, .panel.flying .pf, .panel.flying .wl { opacity: 0; }
+.panel.flying .chat, .panel.flying .pf, .panel.flying .wl, .panel.flying .ph { transition: opacity 0.16s ease; }
+
+/* While the Robin window is open the two floating buttons step away: the window is the thing to use now. */
+body.chat-open .fab, body.chat-open .wfab { opacity: 0; pointer-events: none; transform: scale(0.9); }
+
+/* after a few seconds (or the first scroll) the spoken lines fold back into the balls; the balls stay as they are */
+body.fabs-tips-away .fab .tip, body.fabs-tips-away .wfab .tip { opacity: 0; pointer-events: none; }
+@media (max-width: 700px) {
+  body.fabs-tips-away .fab .tip, body.fabs-tips-away .wfab .tip { transform: translateY(6px) scale(0.96); }
+}

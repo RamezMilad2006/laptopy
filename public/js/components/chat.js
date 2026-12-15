@@ -164,21 +164,83 @@ async function send(text) {
   $('#chat-input').focus();
 }
 
+const MORPH_MS = 300;
+const MORPH_EASE = 'cubic-bezier(0.2, 1.12, 0.3, 1)'; // quick, with a little weight at the end
+const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+/** Where the ball is, relative to where the panel will be: the transform that turns one into the other. */
+function ballToPanel(fab, panel) {
+  const a = fab.getBoundingClientRect();
+  const b = panel.getBoundingClientRect();
+  const sx = Math.max(a.width / b.width, 0.04);
+  const sy = Math.max(a.height / b.height, 0.04);
+  const dx = a.left + a.width / 2 - (b.left + b.width / 2);
+  const dy = a.top + a.height / 2 - (b.top + b.height / 2);
+  return `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`;
+}
+
+/**
+ * The ball travels to the middle and opens out into the window (and back again on close).
+ * Motion is skipped entirely for prefers-reduced-motion: the window just appears.
+ */
+function morph(panel, fab, direction) {
+  if (reducedMotion()) {
+    panel.classList.remove('flying');
+    panel.style.cssText = '';
+    return;
+  }
+  const fromBall = ballToPanel(fab, panel);
+  if (direction === 'open') {
+    panel.classList.add('flying');
+    panel.style.transition = 'none';
+    panel.style.transform = fromBall;
+    panel.style.borderRadius = '999px';
+    panel.style.opacity = '0.6';
+    void panel.offsetWidth; // commit the start state before releasing it
+    panel.style.transition = `transform ${MORPH_MS}ms ${MORPH_EASE}, border-radius ${MORPH_MS}ms ${MORPH_EASE}, opacity 140ms linear`;
+    panel.style.transform = 'translate(0, 0) scale(1, 1)';
+    panel.style.borderRadius = '';
+    panel.style.opacity = '1';
+    setTimeout(() => panel.classList.remove('flying'), 130); // the contents settle in behind the shape
+    setTimeout(() => { panel.style.transition = ''; panel.style.transform = ''; }, MORPH_MS + 60);
+  } else {
+    panel.style.transition = `transform ${MORPH_MS}ms ${MORPH_EASE}, border-radius ${MORPH_MS}ms ${MORPH_EASE}, opacity 160ms linear`;
+    panel.style.transform = fromBall;
+    panel.style.borderRadius = '999px';
+    panel.style.opacity = '0.5';
+    setTimeout(() => {
+      panel.classList.remove('show');
+      panel.style.cssText = '';
+      fab.focus();
+    }, MORPH_MS);
+  }
+}
+
 export function openChat() {
   chat.open = true;
-  $('#panel').classList.add('show', 'anim');
-  $('#fab').classList.add('hide');
-  $('#fab').setAttribute('aria-expanded', 'true');
+  const panel = $('#panel');
+  const fab = $('#fab');
+  panel.classList.add('show');
+  panel.classList.remove('anim');
+  morph(panel, fab, 'open');
+  // the ball stays for the first moment of the flight, so the eye sees it become the window
+  setTimeout(() => fab.classList.add('hide'), 90);
+  document.body.classList.add('chat-open');
+  fab.setAttribute('aria-expanded', 'true');
   $('#chat').scrollTop = $('#chat').scrollHeight;
-  setTimeout(() => $('#chat-input').focus(), 60);
+  setTimeout(() => $('#chat-input').focus(), 120);
 }
 
 export function closeChat() {
   chat.open = false;
-  $('#panel').classList.remove('show', 'anim');
-  $('#fab').classList.remove('hide');
-  $('#fab').setAttribute('aria-expanded', 'false');
-  $('#fab').focus();
+  const panel = $('#panel');
+  const fab = $('#fab');
+  panel.classList.remove('anim');
+  // the ball has to be measurable before the window can collapse back onto it
+  fab.classList.remove('hide');
+  document.body.classList.remove('chat-open');
+  fab.setAttribute('aria-expanded', 'false');
+  morph(panel, fab, 'close');
 }
 
 /** Opens the chat and sends a question (used by "Ask Robin about this laptop"). */
@@ -192,9 +254,9 @@ export function initChat() {
   load();
   const s = store();
   $('#bot').innerHTML = `
-    <a class="wfab" href="${esc(waLink(s.whatsapp, 'مرحباً 👋'))}" target="_blank" rel="noopener" aria-label="Chat with the team on WhatsApp">${ICONS.wa}</a>
+    <a class="wfab" href="${esc(waLink(s.whatsapp, 'مرحباً 👋'))}" target="_blank" rel="noopener" aria-label="Chat with the team on WhatsApp">${ICONS.wa}<span class="tip" dir="rtl" lang="ar">كلمنا على واتساب</span></a>
     <button type="button" class="fab" id="fab" data-action="open-chat" aria-haspopup="dialog" aria-expanded="false" aria-label="Chat with Robin, our AI laptop expert">
-      <span class="pulse"></span>${ROBOT}<span class="tip">Chat with Robin</span>
+      <span class="pulse"></span>${ROBOT}<span class="tip" dir="rtl" lang="ar">أنا هنا لمساعدتك</span>
     </button>
     <section class="panel" id="panel" role="dialog" aria-label="Chat with Robin">
       <div class="ph">

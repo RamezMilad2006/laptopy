@@ -105,7 +105,7 @@ describe('specifications from the price list', () => {
 });
 
 describe('the starting catalogue (seed/laptops.seed.json)', () => {
-  it('has the 918 Al-Sahaba configurations and every one is valid', async () => {
+  it('has the 918 configurations and every one is valid', async () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
     const seed = JSON.parse(await fs.readFile(path.join(root, 'seed', 'laptops.seed.json'), 'utf8'));
     assert.equal(seed.length, 918);

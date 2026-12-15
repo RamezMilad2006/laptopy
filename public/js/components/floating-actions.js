@@ -1,17 +1,20 @@
 /**
- * Keeps the two floating buttons (WhatsApp, Robin) out of the way of text.
+ * The two floating buttons (WhatsApp, Robin) are on screen from the first paint, which is how the owner wants
+ * them: a visitor should see that he can ask before he scrolls anywhere.
  *
- * They are fixed to the bottom corners, so on a phone they always sit over something. Two rules fix the
- * cases that actually hurt:
- *   - while the hero is on screen they are hidden: the hero has its own "Chat with Robin" and "WhatsApp"
- *     buttons, so the floating pair adds nothing there and only covers the hero's own chips;
- *   - while the filter panel is on screen they are hidden: that panel is dense text (headings, pills, a
- *     price slider) and a button on top of "Processor" reads as a bug.
- * Everywhere else they fade to a ghost while the page is scrolling and come back to full strength when the
- * visitor stops, which is when they are actually tappable.
+ * They start large, with their spoken line showing, and as the page scrolls they shrink to their compact size
+ * and drop to a lighter opacity so they never fight the content. Only one thing still hides them: the filter
+ * panel, which is dense text (headings, pills, a price slider) where a button on top of "Processor" reads as a
+ * bug. Their position is inset from the screen edge and above the phone's home-bar safe area.
  */
-const HIDE_SELECTORS = ['.lap3d', '.side'];
+// nothing hides them any more: the owner wants both on screen from the first paint. Over dense panels and
+// cards they step back in opacity instead (see .fabs-over-card), never disappear.
+const HIDE_SELECTORS = [];
 const SCROLL_IDLE_MS = 700;
+const SHRINK_AFTER_PX = 40;
+// The spoken lines stay just long enough to be read, then fold back into the balls: they must never sit over
+// the page copy for long. Six seconds, or the first scroll, whichever comes first. The balls keep their size.
+const TIPS_VISIBLE_MS = 6000;
 
 export function initFloatingActions() {
   if (typeof document === 'undefined') return;
@@ -19,6 +22,7 @@ export function initFloatingActions() {
   let idleTimer = 0;
 
   const update = () => {
+    body.classList.toggle('fabs-shrunk', window.scrollY > SHRINK_AFTER_PX);
     const hidden = HIDE_SELECTORS.some((sel) => {
       const el = document.querySelector(sel);
       if (!el) return false;
@@ -38,11 +42,19 @@ export function initFloatingActions() {
   };
 
   const onScroll = () => {
+    // a lighter touch than before: they stay readable while the page moves, they just step back
     body.classList.add('fabs-ghost');
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => body.classList.remove('fabs-ghost'), SCROLL_IDLE_MS);
     update();
   };
+
+  const foldTips = () => {
+    body.classList.add('fabs-tips-away');
+    clearTimeout(tipsTimer);
+  };
+  let tipsTimer = setTimeout(foldTips, TIPS_VISIBLE_MS);
+  window.addEventListener('scroll', foldTips, { passive: true, once: true });
 
   window.addEventListener('scroll', onScroll, { passive: true });
   window.addEventListener('resize', update, { passive: true });

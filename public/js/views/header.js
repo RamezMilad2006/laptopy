@@ -25,9 +25,11 @@ export function renderHeader() {
 export function renderTabs() {
   const tabs = [['shop', 'Devices'], ['compare', `Compare (${state.compare.length})`]];
   if (isAdmin()) tabs.push(['admin', 'Admin']);
+  // On a phone Robin sits here, next to Compare, instead of taking a big button in the hero.
+  const robin = `<button type="button" class="tab-robin" data-action="open-chat">${ICONS.spark} Robin</button>`;
   $('#tabs').innerHTML = tabs
     .map(([key, label]) => `<button type="button" data-action="nav" data-tab="${key}" ${(state.tab === 'laptop' ? 'shop' : state.tab) === key ? 'aria-current="page"' : ''}>${label}</button>`)
-    .join('');
+    .join('') + robin;
 }
 
 export function renderAuth() {

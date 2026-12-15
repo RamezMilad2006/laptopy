@@ -188,8 +188,8 @@ export class LocalAdvisor {
    * Every answer ends with something the customer can act on: if the reply carries no device from our
    * stock, it gets one sharp question plus three real devices instead of a dead end asking for a budget.
    */
-  reply(text, laptops) {
-    const answer = this.#answer(text, laptops);
+  reply(text, laptops, { latest = '' } = {}) {
+    const answer = this.#answer(text, laptops, latest || text);
     if (/\*\*.+?\*\*\s*—/.test(answer)) return answer;
     const starters = this.#starters(laptops);
     if (!starters.length) return answer;
@@ -201,8 +201,13 @@ export class LocalAdvisor {
     return `${answer}${tail}`;
   }
 
-  #answer(text, laptops) {
-    const ar = hasArabic(text);
+  /**
+   * @param text   everything the customer wrote in this conversation (context: budget, specs, use)
+   * @param latest the newest customer message - what is being asked right now, which is what the
+   *               question-type matchers below must read
+   */
+  #answer(text, laptops, latest = text) {
+    const ar = hasArabic(latest || text);
     if (!laptops.length) return ar ? 'لسه مفيش لابتوبات متاحة.' : 'No laptops in stock yet.';
 
     const asked = stockMatches(text, laptops);
@@ -221,10 +226,10 @@ export class LocalAdvisor {
     const withCurrency = (answer) => `${currencyNote}${answer}`;
 
     // ---------- a question type from the playbook (used vs new, warranty, delivery, upgrades...)
-    const play = matchPlaybook(text);
+    const play = matchPlaybook(latest);
     const playIsInfo = Boolean(play?.info);
     // an informational entry must not hijack a real device request ("16 جيجا رام و 512 تخزين")
-    const skipPlay = !play || (playIsInfo && (hasRange || hasSpecs) && !isQuestion(text));
+    const skipPlay = !play || (playIsInfo && (hasRange || hasSpecs) && !isQuestion(latest));
     if (!skipPlay && named.length < 2) {
       const base = ar ? play.ar : play.en;
       const devices = this.#pickFor(play.pick, laptops, use, { wantsCheapest, wantsTop });
@@ -251,8 +256,8 @@ export class LocalAdvisor {
     }
 
     // ---------- a direct question about a spec ("is 8GB enough?", "هل 8 جيجا كفاية؟") is answered first
-    const asksAboutASpec = /كفايه|كفاية|ينفع|يكفي|بتكفي|enough|\bis \d|\bdoes \d/i.test(text);
-    const faqHit = FAQ.find(([re]) => re.test(text));
+    const asksAboutASpec = /كفايه|كفاية|ينفع|يكفي|بتكفي|enough|\bis \d|\bdoes \d/i.test(latest);
+    const faqHit = FAQ.find(([re]) => re.test(latest));
 
     // ---------- nothing to work with: answer a spec question, or ask for the details
     if ((asksAboutASpec && faqHit) || (!use && !hasRange && !hasSpecs && !named.length && !wantsCheapest && !wantsTop && !wantsBest)) {

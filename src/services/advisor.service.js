@@ -55,8 +55,11 @@ export class AdvisorService {
       }
     }
 
-    const customerText = history.filter((m) => m.role === 'user').map((m) => m.content).join('\n');
-    onDelta(this.local.reply(customerText, laptops));
+    // The whole conversation is context (a budget or a use named in an earlier turn still counts), but the
+    // newest question decides what is being asked now: joining the turns and matching against all of them made
+    // a two-turn chat answer the first question again.
+    const turns = history.filter((m) => m.role === 'user').map((m) => m.content);
+    onDelta(this.local.reply(turns.join('\n'), laptops, { latest: turns.at(-1) ?? '' }));
     return { mode: 'local' };
   }
 

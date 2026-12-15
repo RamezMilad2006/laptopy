@@ -6,7 +6,7 @@
  * below is the single place that decides what stays out, and the archive listing is checked afterwards, so a
  * mistake fails the build instead of reaching the shop owner.
  *
- *   npm run build:zip            -> /downloads/laptopy-store-alsahaba-918.zip
+ *   npm run build:zip            -> /downloads/laptopy-store-918.zip
  *   npm run build:zip -- --out /path/file.zip
  */
 import { execFileSync } from 'node:child_process';
@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const outFlag = args.indexOf('--out');
-const out = outFlag >= 0 ? path.resolve(args[outFlag + 1]) : '/downloads/laptopy-store-alsahaba-918.zip';
+const out = outFlag >= 0 ? path.resolve(args[outFlag + 1]) : '/downloads/laptopy-store-918.zip';
 
 /** Never shipped: secrets, dependencies, local state, logs. */
 const EXCLUDE = [
