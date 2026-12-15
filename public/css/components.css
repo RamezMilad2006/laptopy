@@ -133,7 +133,7 @@ summary { cursor: pointer; margin-bottom: 6px; color: var(--ac-2); font-weight: 
 .fab.hide { display: none; }
 .pulse { position: absolute; inset: 0; border-radius: 30px; }
 .wfab { left: 20px; display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: var(--wa); box-shadow: 0 10px 28px #25d36688; text-decoration: none; }
-.wfab svg { width: 28px; height: 28px; }
+.wfab svg { width: 26px; height: 26px; }
 
 .panel { position: fixed; right: 20px; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); z-index: 30; display: none; flex-direction: column; width: 376px; max-width: calc(100vw - 24px); height: 540px; max-height: calc(100% - 40px); overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 24px 64px #00000073; will-change: transform, opacity; transform-origin: center center; }
 .panel.show { display: flex; }
