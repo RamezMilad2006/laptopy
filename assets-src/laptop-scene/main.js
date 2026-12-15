@@ -445,10 +445,12 @@ export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion
   scene.add(fill);
 
   try { await document.fonts?.load(`700 64px Sora`); } catch { /* the fallback font is fine */ }
+  window.__mark?.('fonts');
 
   const buildStart = performance.now();
   const laptop = buildLaptop(renderer, storeName);
-  const buildMs = performance.now() - buildStart; // the three canvases, rasterised once, plus the scene graph
+  const buildMs = performance.now() - buildStart;
+  window.__mark?.('scene-build'); // the three canvases, rasterised once, plus the scene graph
   scene.add(laptop.root);
 
   const camera = new PerspectiveCamera(26, 1, 5, 120);
@@ -459,6 +461,10 @@ export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion
   // ----- ?perf=1 diagnostic: an on-screen readout of what this device is actually doing. Nothing here runs
   // unless the flag is in the URL, and nothing it does can change the animation.
   const perf = new URLSearchParams(location.search).get('perf') === '1';
+  // page-level events land here so a slow frame can be attributed to what else ran in that tick
+  const marks = [];
+  window.__mark = (label) => { marks.push({ t: performance.now(), label }); if (marks.length > 60) marks.shift(); };
+  const hitches = [];
   let firstFrameMs = 0;
   let lastDrawMs = 0;
   let prevTick = 0;
@@ -470,7 +476,12 @@ export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion
   function perfFrame(intervalMs) {
     perfTimes.push(intervalMs);
     if (perfTimes.length > 60) perfTimes.shift();
-    perfOver33 += intervalMs > 33 ? 1 : 0;
+    if (intervalMs > 33) {
+      perfOver33 += 1;
+      const at = performance.now();
+      const near = marks.filter((m) => Math.abs(m.t - at) < 250).map((m) => m.label);
+      hitches.push({ t: +((at - t0) / 1000).toFixed(2), ms: Math.round(intervalMs), near: [...new Set(near)] });
+    }
     perfWorst = Math.max(perfWorst, intervalMs);
     const now = performance.now();
     if (now - perfLast < 250 && !settled) return;
@@ -488,7 +499,9 @@ export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion
     const gpuName = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : 'no debug_renderer_info';
     const gpuVendor = dbg ? String(gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL)) : '-';
     const soft = /swiftshader|llvmpipe|softpipe|software|basic render|angle \(google/i.test(gpuName + ' ' + gpuVendor);
-    window.__perf = { gpuName, gpuVendor, soft, avg, worst: perfWorst, over33: perfOver33, frames: drawn, buildMs, firstFrameMs, dpr: ratio, w: canvas.width, h: canvas.height };
+    window.__perf = { gpuName, gpuVendor, soft, avg, worst: perfWorst, over33: perfOver33, frames: drawn, buildMs, firstFrameMs, dpr: ratio, w: canvas.width, h: canvas.height, hitches: hitches.slice() };
+    const worst = [...hitches].sort((a, b) => b.ms - a.ms).slice(0, 3)
+      .map((h) => `  ${h.ms}ms @ ${h.t}s ${h.near.length ? h.near.join('+') : 'no mark'}`);
     perfEl.textContent = [
       'LAPTOPY PERF',
       `gpu: ${gpuName}`,
@@ -497,6 +510,8 @@ export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion
       `frame avg ${avg.toFixed(1)} ms  (${(1000 / Math.max(1, avg)).toFixed(0)} fps)`,
       `worst ${perfWorst.toFixed(0)} ms`,
       `over 33 ms: ${perfOver33} of ${drawn}`,
+      'worst hitches:',
+      ...(worst.length ? worst : ['  none']),
       `build ${buildMs.toFixed(0)} ms  draw call ${lastDrawMs.toFixed(0)} ms`,
       `first frame ${firstFrameMs.toFixed(0)} ms`,
       `dpr ${ratio}  canvas ${canvas.width}x${canvas.height}`,
@@ -541,18 +556,24 @@ export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion
   // hero's still picture and the canvas steps aside: the scene looks identical and costs nothing
   const snapshot = () => {
     try {
-      const url = canvas.toDataURL('image/png');
-      if (!url || url.length < 1000) return;
-      const probe = new Image(); // decoded before it replaces anything on screen
-      probe.onload = () => onSettled?.(url);
-      probe.src = url;
+      // toBlob encodes off the main thread path: toDataURL blocked it with a full PNG encode right at the end of
+      // the intro, which is the one moment the visitor is watching the last frame
+      canvas.toBlob((blob) => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const probe = new Image(); // decoded before it replaces anything on screen
+        probe.onload = () => onSettled?.(url);
+        probe.onerror = () => URL.revokeObjectURL(url);
+        probe.src = url;
+      }, 'image/png');
     } catch { /* nothing to copy; the canvas keeps its last frame */ }
   };
 
   const resize = () => {
+    window.__mark?.('scene-resize');
     const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
     if (w < 2 || h < 2) return; // the canvas stepped aside after the intro: nothing to size or draw
-    const cap = w <= 480 ? 1 : dprCap; // phones start at 1x: antialias on, resolution low, no stutter
+    const cap = dprCap; // 2 everywhere: his draw call was 3 ms at 328x256, so the headroom is real
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
@@ -592,7 +613,9 @@ export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion
       frame((now - t0) / 1000); // the real time, not the nominal one: otherwise the last frame jumps
       running = false;
       settled = true;
+      window.__mark?.('settle');
       snapshot();
+      window.__mark?.('snapshot-toBlob-called');
       return;
     }
     raf = requestAnimationFrame(tick);
@@ -608,14 +631,27 @@ export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion
       windowStart = now;
       windowFrames = 0;
       // under ~18 fps the resolution comes down first; only a sustained crawl under 5 fps gives up
-      slowWindows = average > 55 ? slowWindows + 1 : 0;
+      // a phone that cannot hold ~38 fps at the current resolution drops back to 1x before anything else
+      slowWindows = average > 26 ? slowWindows + 1 : 0;
       // under one frame per second this device cannot draw the scene at all: the page gets the still picture
       // after a single window instead of stuttering for six seconds. Real hardware never comes close.
       const dead = drawn > 8 && average > 1200;
-      if (slowWindows === 1) { dprCap = 1; resize(); }
+      if (slowWindows === 1 && dprCap > 1) { dprCap = 1; window.__mark?.('dpr-demoted'); resize(); }
       if (dead) { cancelAnimationFrame(raf); onSlow?.(); }
     }
   };
+
+  // ----- ?frames=1: render the intro offline, frame by frame, so the same scene code produces the clip
+  if (new URLSearchParams(location.search).get('frames') === '1') {
+    window.__frameAt = (t, w = 716, h = 560) => {
+      renderer.setPixelRatio(1);
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      frame(t);
+      return canvas.toDataURL('image/webp', 0.92);
+    };
+  }
 
   const ro = new ResizeObserver(resize);
   ro.observe(canvas);

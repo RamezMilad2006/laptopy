@@ -92,6 +92,7 @@ async function start(storeName) {
   // reports when it cannot keep up (onSlow) and falls back to the poster. Judging a device by its renderer string
   // kept the scene off machines that render it perfectly well - which is exactly what happened on his desktop.
   const gpu = graphicsInfo();
+  window.__mark?.('gpu-check');
   if (!gpu.ok) return usePoster();
   // the poster leaves as soon as there is a real frame behind it - not on a timer, which used to leave the
   // finished picture on screen for a moment after the animation had already started. Declared before the scene is
@@ -114,7 +115,13 @@ async function start(storeName) {
         // transition (see .lap3d.swapped). Doing it the other way round hid the canvas at once and faded a still in
         // over 0.6 s, which is a visible dip right at the end of the intro.
         const img = host.querySelector('.lap3d-poster');
-        const swap = () => { host.classList.add('swapped'); host.classList.remove('ready'); };
+        window.__mark?.('still-decoded');
+        const swap = () => {
+          host.classList.add('swapped');
+          host.classList.remove('ready');
+          window.__mark?.('still-swap');
+          if (url && url.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(url), 2000);
+        };
         if (!img || !url) return swap();
         img.onload = () => { (img.decode ? img.decode() : Promise.resolve()).then(swap, swap); };
         img.onerror = swap;
