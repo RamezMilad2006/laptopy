@@ -446,13 +446,50 @@ export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion
 
   try { await document.fonts?.load(`700 64px Sora`); } catch { /* the fallback font is fine */ }
 
+  const buildStart = performance.now();
   const laptop = buildLaptop(renderer, storeName);
+  const buildMs = performance.now() - buildStart; // the three canvases, rasterised once, plus the scene graph
   scene.add(laptop.root);
 
   const camera = new PerspectiveCamera(26, 1, 5, 120);
   const target = new Vector3(0, 3.4, 0.2);
   const look = new Vector3();
   const pointer = { x: 0, y: 0, sx: 0, sy: 0 };
+
+  // ----- ?perf=1 diagnostic: an on-screen readout of what this device is actually doing. Nothing here runs
+  // unless the flag is in the URL, and nothing it does can change the animation.
+  const perf = new URLSearchParams(location.search).get('perf') === '1';
+  let firstFrameMs = 0;
+  let perfEl = null;
+  let perfLast = 0;
+  const perfTimes = [];
+  let perfOver33 = 0;
+  let perfWorst = 0;
+  function perfFrame(renderMs) {
+    perfTimes.push(renderMs);
+    if (perfTimes.length > 60) perfTimes.shift();
+    perfOver33 += renderMs > 33 ? 1 : 0;
+    perfWorst = Math.max(perfWorst, renderMs);
+    const now = performance.now();
+    if (now - perfLast < 250 && !settled) return;
+    perfLast = now;
+    if (!perfEl) {
+      perfEl = document.createElement('div');
+      perfEl.id = 'perf-readout';
+      perfEl.style.cssText = 'position:fixed;left:8px;top:8px;z-index:9999;padding:8px 10px;border-radius:8px;background:#000c;color:#fff;font:600 12px/1.45 ui-monospace,monospace;white-space:pre;pointer-events:none';
+      document.body.appendChild(perfEl);
+    }
+    const avg = perfTimes.reduce((a, b) => a + b, 0) / Math.max(1, perfTimes.length);
+    const ratio = renderer.getPixelRatio();
+    perfEl.textContent = [
+      `frame avg   ${avg.toFixed(1)} ms`,
+      `worst frame ${perfWorst.toFixed(1)} ms`,
+      `over 33 ms  ${perfOver33} of ${drawn}`,
+      `build (3 canvases) ${buildMs.toFixed(0)} ms`,
+      `first frame (upload) ${firstFrameMs.toFixed(0)} ms`,
+      `dpr ${ratio}  ${canvas.width}x${canvas.height}`,
+    ].join('\n');
+  }
 
   const onPointer = (e) => {
     pointer.x = (e.clientX / window.innerWidth - 0.5) * 2;
@@ -481,8 +518,11 @@ export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion
     );
     look.copy(target).y += 0.25 * open;
     camera.lookAt(look);
+    const renderStart = performance.now();
     renderer.render(scene, camera);
-    if (!drawnOnce) { drawnOnce = true; onFirstFrame?.(); }
+    const renderMs = performance.now() - renderStart;
+    if (!drawnOnce) { drawnOnce = true; firstFrameMs = renderMs; onFirstFrame?.(); }
+    if (perf) perfFrame(renderMs);
   }
 
   // the drawing buffer is not preserved, so the frame that is on screen when the loop stops is copied into the

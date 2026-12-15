@@ -9,6 +9,12 @@ import { $ } from '../utils.js';
  * Reduced motion -> the finished scene, rendered once, without movement.
  */
 let host = null; // the persistent element: <div class="lap3d"><canvas/><img poster/></div>
+// Two stills, because one image cannot do both jobs. The loading placeholder must show the pose the intro is
+// about to show (the closed lid), otherwise a slow phone shows a finished open laptop and then the lid appears
+// closed and starts opening: that is the "flash of the finished laptop". The finished pose is only right when
+// there is no scene at all, which is the fallback.
+const LOADING_POSTER = '/assets/laptop-poster-closed.webp';
+const FALLBACK_POSTER = '/assets/laptop-poster.webp';
 let controller = null;
 let started = false;
 let onScreen = true;
@@ -48,7 +54,7 @@ function createHost() {
   // The poster is on screen from the first paint: it is the finished scene, 42 KB, and it means the hero is
   // never an empty slot while the 3D bundle is fetched. The canvas fades in over it when the scene is ready.
   host.innerHTML =
-    '<canvas class="lap3d-canvas"></canvas><img class="lap3d-poster" src="/assets/laptop-poster.webp" alt="" width="1400" height="1094" fetchpriority="high" decoding="async">';
+    `<canvas class="lap3d-canvas"></canvas><img class="lap3d-poster" src="${LOADING_POSTER}" alt="" width="1400" height="1094" fetchpriority="high" decoding="async">`;
 
   // save battery: stop drawing while the laptop is off-screen or the tab is hidden
   if ('IntersectionObserver' in window) {
@@ -69,8 +75,11 @@ function applyVisibility() {
 function usePoster() {
   if (host.classList.contains('poster')) return; // one-way: a fallback is never reversed for this visit
   host.classList.remove('ready'); // the canvas is off: the picture has to come back
+  const img = host.querySelector('img');
+  // with no scene there is no animation, so the still should be the finished laptop, not the closed lid
+  if (img && img.getAttribute('src') !== FALLBACK_POSTER) img.src = FALLBACK_POSTER;
   host.classList.add('poster');
-  host.querySelector('img').hidden = false;
+  if (img) img.hidden = false;
 }
 
 async function start(storeName) {
@@ -99,13 +108,17 @@ async function start(storeName) {
       time: new URLSearchParams(location.search).get('lapt'), // ?lapt=4.2 freezes the animation at that second (used for screenshots)
       onFirstFrame: showCanvas,
       onSettled: (url) => {
-        // the intro is over: the scene hands over a copy of its last frame and the page shows that instead, so the
-        // hero stays exactly as it looks while the scene asks for no more frames at all. The copy is only swapped in
-        // once it has decoded, otherwise the hero blanks for a frame while the image loads.
+        // The intro is over: the scene hands over a copy of its last frame and the page shows that instead, so the
+        // hero stays exactly as it looks while the scene asks for no more frames at all. The order matters. The
+        // still is decoded and in place UNDER the canvas first, then the swap happens in one frame with no
+        // transition (see .lap3d.swapped). Doing it the other way round hid the canvas at once and faded a still in
+        // over 0.6 s, which is a visible dip right at the end of the intro.
         const img = host.querySelector('.lap3d-poster');
-        if (img && url) { const pre = new Image(); pre.onload = () => { img.src = url; }; pre.src = url; }
-        host.classList.add('poster');
-        host.classList.remove('ready');
+        const swap = () => { host.classList.add('swapped'); host.classList.remove('ready'); };
+        if (!img || !url) return swap();
+        img.onload = () => { (img.decode ? img.decode() : Promise.resolve()).then(swap, swap); };
+        img.onerror = swap;
+        img.src = url;
       },
       onSlow: () => {
         controller?.dispose();
