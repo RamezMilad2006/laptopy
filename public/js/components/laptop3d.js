@@ -27,7 +27,6 @@ function graphicsInfo() {
   }
 }
 
-/** Wait until the browser is idle, so the page is usable before the 3D scene is prepared. */
 /**
  * The scene starts as soon as it can be seen, not when the browser says it is idle: waiting for an idle callback
  * put up to a second and a half of nothing between the page appearing and the lid moving. The only thing worth

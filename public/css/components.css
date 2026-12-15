@@ -431,9 +431,13 @@ body.fabs-over-card .wfab { left: 10px; }
 .fab .tip, .wfab .tip {
   position: absolute; bottom: calc(100% + 8px); width: max-content; max-width: 60vw;
   padding: 8px 12px; font-size: 12.5px; font-weight: 600; line-height: 1.25; white-space: nowrap;
-  border-radius: 12px; box-shadow: 0 8px 20px #00000059;
+  border-radius: 12px; box-shadow: 0 8px 20px #00000059; text-align: center;
+  opacity: 0; transform: translateY(6px) scale(0.96);
   transition: opacity 0.45s ease, transform 0.45s ease;
 }
+/* both spoken lines arrive together, on the same fade, so the pair reads as one element */
+body.fabs-tips-in .fab .tip, body.fabs-tips-in .wfab .tip { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .fab .tip, .wfab .tip { transition: none; } }
 .fab .tip { right: 0; color: #eaf0ff; background: #16264d; }
 .wfab .tip { left: 0; color: #06281a; background: #eafff3; }
 .wfab { position: fixed; width: 56px; height: 56px; box-shadow: 0 14px 34px #25d36666, 0 0 0 1px #ffffff24; }
@@ -472,7 +476,7 @@ body.chat-open .fab, body.chat-open .wfab { opacity: 0; pointer-events: none; tr
 /* folded: the bubble goes, the ball stays exactly the same size it was on the first frame */
 body.fabs-tips-away .fab .tip, body.fabs-tips-away .wfab .tip { opacity: 0; pointer-events: none; }
 .wfab { aspect-ratio: 1; }
-@media (max-width: 700px) { .fab { width: 46px; height: 46px; } }
+@media (max-width: 700px) { .fab, .wfab { width: 46px; height: 46px; } .fab svg, .wfab svg { width: 22px; height: 22px; } }
 @media (max-width: 700px) {
   body.fabs-tips-away .fab .tip, body.fabs-tips-away .wfab .tip { transform: translateY(6px) scale(0.96); }
 }

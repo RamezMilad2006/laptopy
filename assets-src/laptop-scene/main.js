@@ -98,41 +98,17 @@ const SCREEN_H = LID_D - 0.85;
 const SCREEN_PX = 1024; // the screen is small on a phone; 1800 was four times the pixels for no visible gain
 const SCREEN_PY = Math.round(SCREEN_PX * (SCREEN_H / SCREEN_W));
 
-function drawScreen(ctx, { on, logo, name, storeName }) {
-  const w = SCREEN_PX, h = SCREEN_PY;
-  ctx.globalAlpha = 1;
+
+/** The screen's background: dark glass with a soft blue pool of light. Drawn once, never redrawn. */
+function drawScreenBase(ctx, w, h) {
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, w, h);
-  if (on <= 0.001) return;
-
-  ctx.globalAlpha = on;
   const bg = ctx.createLinearGradient(0, 0, 0, h);
   bg.addColorStop(0, '#0d1c3d'); bg.addColorStop(1, '#050a16');
   ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
   const glow = ctx.createRadialGradient(w / 2, h * 0.42, 0, w / 2, h * 0.42, w * 0.55);
-  glow.addColorStop(0, `rgba(79,140,255,${0.42 * (0.5 + 0.5 * logo)})`); glow.addColorStop(1, 'rgba(79,140,255,0)');
+  glow.addColorStop(0, 'rgba(79,140,255,0.42)'); glow.addColorStop(1, 'rgba(79,140,255,0)');
   ctx.fillStyle = glow; ctx.fillRect(0, 0, w, h);
-
-  if (logo > 0) {
-    const s = h * 0.27 * (0.8 + 0.2 * easeOut(logo));
-    ctx.globalAlpha = on * easeOut(logo);
-    ctx.shadowColor = 'rgba(79,140,255,0.75)'; ctx.shadowBlur = s * 0.35;
-    drawMark(ctx, w / 2, h * 0.4 + (1 - easeOut(logo)) * h * 0.02, s);
-    ctx.shadowBlur = 0;
-  }
-  if (name > 0) {
-    const a = easeOut(name);
-    ctx.globalAlpha = on * a;
-    const fs = h * 0.15;
-    ctx.font = `700 ${fs}px Sora, 'Segoe UI', system-ui, sans-serif`;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    if ('letterSpacing' in ctx) ctx.letterSpacing = `${(-0.045 * fs + (1 - a) * fs * 0.12).toFixed(2)}px`;
-    const g = ctx.createLinearGradient(0, h * 0.64, 0, h * 0.78);
-    g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#a9c2f5');
-    ctx.fillStyle = g;
-    ctx.fillText(storeName, w / 2, h * 0.72 + (1 - a) * h * 0.02);
-  }
-  ctx.globalAlpha = 1;
 }
 
 // ---------------------------------------------------------------- the model
@@ -250,23 +226,79 @@ function buildLaptop(renderer, storeName) {
   bezel.position.set(0, -0.003, LID_D / 2);
   lid.add(bezel);
 
+  // The screen is built from THREE pictures, each drawn once before the first frame and never redrawn: the
+  // background, the mark and the store name. The intro animates their opacity and the mark's scale, which is
+  // compositor work on the GPU, so no frame of the reveal touches a canvas or uploads a texture.
   const screenCanvas = makeCanvas(SCREEN_PX, SCREEN_PY);
-  const screenCtx = screenCanvas.getContext('2d');
+  drawScreenBase(screenCanvas.getContext('2d'), SCREEN_PX, SCREEN_PY);
   const screenTex = canvasTexture(screenCanvas, renderer);
   screenTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
   screenTex.minFilter = 1008; // LinearMipmapLinearFilter: no shimmer when the lid is tilted
   screenTex.generateMipmaps = true;
   screenTex.needsUpdate = true;
   track(screenTex);
-  const screenMat = track(new MeshBasicMaterial({ map: screenTex, toneMapped: false }));
+  const screenMat = track(new MeshBasicMaterial({ map: screenTex, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
   const screen = new Mesh(track(roundedPlane(SCREEN_W, SCREEN_H, 0.16)), screenMat);
   screen.rotation.x = Math.PI / 2;
   screen.position.set(0, -0.007, 0.55 + SCREEN_H / 2);
+  screen.renderOrder = 1; // draw order, not depth: see the mark and name planes below
   lid.add(screen);
+
+  // the mark: a square canvas with room for its glow, drawn once
+  const markPx = Math.round(SCREEN_PY * 0.27);
+  const markSide = Math.round(markPx * 1.9);
+  const markCanvas = makeCanvas(markSide, markSide);
+  const markCtx = markCanvas.getContext('2d');
+  markCtx.shadowColor = 'rgba(79,140,255,0.75)';
+  markCtx.shadowBlur = markPx * 0.35;
+  drawMark(markCtx, markSide / 2, markSide / 2, markPx);
+  const markTex = canvasTexture(markCanvas, renderer);
+  track(markTex);
+  const markMat = track(new MeshBasicMaterial({ map: markTex, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+  const markPlane = new Mesh(track(new PlaneGeometry(1, 1)), markMat);
+  const markW = (markSide / SCREEN_PX) * SCREEN_W;
+  markPlane.scale.setScalar(markW);
+  markPlane.rotation.x = Math.PI / 2;
+  // canvas y maps to lid z; the plane sits just in front of the screen surface so it cannot be hidden by it
+  markPlane.position.set(0, -0.0102, 0.55 + (1 - 0.4) * SCREEN_H);
+  markPlane.renderOrder = 2;
+  lid.add(markPlane);
+
+  // the store name: measured once, drawn once, with room for its own glow
+  const namePx = Math.round(SCREEN_PY * 0.15);
+  const nameFont = `700 ${namePx}px Sora, 'Segoe UI', system-ui, sans-serif`;
+  const measure = makeCanvas(8, 8).getContext('2d');
+  measure.font = nameFont;
+  const nameW = Math.ceil(measure.measureText(storeName).width);
+  const nameCanvas = makeCanvas(Math.ceil(nameW * 1.3), Math.ceil(namePx * 1.9));
+  const nameCtx = nameCanvas.getContext('2d');
+  nameCtx.font = nameFont;
+  nameCtx.textAlign = 'center';
+  nameCtx.textBaseline = 'middle';
+  if ('letterSpacing' in nameCtx) nameCtx.letterSpacing = `${(-0.045 * namePx).toFixed(2)}px`;
+  const nameGrad = nameCtx.createLinearGradient(0, nameCanvas.height * 0.32, 0, nameCanvas.height * 0.68);
+  nameGrad.addColorStop(0, '#ffffff');
+  nameGrad.addColorStop(1, '#a9c2f5');
+  nameCtx.fillStyle = nameGrad;
+  nameCtx.fillText(storeName, nameCanvas.width / 2, nameCanvas.height / 2);
+  const nameTex = canvasTexture(nameCanvas, renderer);
+  track(nameTex);
+  const nameMat = track(new MeshBasicMaterial({ map: nameTex, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+  const namePlane = new Mesh(track(new PlaneGeometry(1, 1)), nameMat);
+  const namePlaneW = (nameCanvas.width / SCREEN_PX) * SCREEN_W;
+  const namePlaneH = (nameCanvas.height / SCREEN_PY) * SCREEN_H;
+  namePlane.scale.set(namePlaneW, namePlaneH, 1);
+  namePlane.rotation.x = Math.PI / 2;
+  const nameBaseY = -0.0102;
+  const nameZ = 0.55 + (1 - 0.72) * SCREEN_H;
+  namePlane.position.set(0, nameBaseY, nameZ);
+  namePlane.renderOrder = 3;
+  lid.add(namePlane);
 
   const glass = new Mesh(track(roundedPlane(W - 0.2, LID_D - 0.2, 0.22)), glassMat);
   glass.rotation.x = Math.PI / 2;
   glass.position.set(0, -0.011, LID_D / 2);
+  glass.renderOrder = 4;
   lid.add(glass);
 
   // a soft diagonal reflection that slowly drifts across the glass
@@ -281,6 +313,7 @@ function buildLaptop(renderer, storeName) {
   sheen.rotation.x = Math.PI / 2;
   sheen.rotation.y = 0.5; // diagonal
   sheen.position.set(0, -0.0125, LID_D / 2);
+  sheen.renderOrder = 5;
   lid.add(sheen);
 
   const cam = new Mesh(track(new CircleGeometry(0.05, 20)), track(new MeshStandardMaterial({ color: 0x151b28, metalness: 0.8, roughness: 0.25 })));
@@ -317,10 +350,6 @@ function buildLaptop(renderer, storeName) {
   shadow.position.y = -0.01;
   root.add(shadow);
 
-  // ----- animation state
-  let lastKey = '';
-  const drawn = { on: -1, logo: -1, name: -1 };
-
   function pose(t) {
     const open = easeInOut(seg(t, T.open0, T.openLen));
     const settle = t > T.open0 + T.openLen ? Math.sin((t - T.open0 - T.openLen) * 7) * Math.exp(-(t - T.open0 - T.openLen) * 3.2) * 0.012 : 0;
@@ -333,12 +362,12 @@ function buildLaptop(renderer, storeName) {
     const on = sRaw * flicker * (open > 0.55 ? 1 : 0);
     const logoP = seg(t, T.logo0, 1.2);
     const nameP = seg(t, T.name0, 1.1);
-    const q = (v) => Math.round(v * 90) / 90; // fine enough that the reveal reads as continuous
-    if (q(on) !== drawn.on || q(logoP) !== drawn.logo || q(nameP) !== drawn.name) {
-      Object.assign(drawn, { on: q(on), logo: q(logoP), name: q(nameP) });
-      drawScreen(screenCtx, { on, logo: logoP, name: nameP, storeName });
-      screenTex.needsUpdate = true;
-    }
+    // nothing is drawn here: the three pictures are already on the GPU and only their opacity and scale move
+    screenMat.opacity = on;
+    markMat.opacity = on * easeOut(logoP);
+    markPlane.scale.setScalar(markW * (0.8 + 0.2 * easeOut(logoP)));
+    nameMat.opacity = on * easeOut(nameP);
+    namePlane.position.y = nameBaseY + (1 - easeOut(nameP)) * 0.02;
     spill.intensity = 20 * on * (0.6 + 0.4 * open);
     glowMat.opacity = 0.2 * on * easeOut(seg(t, T.screen0 + 0.6, 1.6));
     logoMat.emissiveIntensity = 1.4 * on;
@@ -351,7 +380,6 @@ function buildLaptop(renderer, storeName) {
     const sweep = (((t - T.idle) % 11) + 11) % 11 / 11; // 0..1 every 11 seconds
     sheen.position.x = -W * 0.7 + sweep * W * 1.4;
     sheenMat.opacity = t > T.idle ? 0.06 * on * Math.sin(sweep * Math.PI) : 0;
-    lastKey = String(angle);
     return { open, on };
   }
 
@@ -477,7 +505,9 @@ export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    if (!running) { frame(frozen ?? T.idle + 2); if (settled) snapshot(); }
+    // before the loop starts, draw the pose the intro is about to show (the closed lid), not the finished one:
+    // drawing the settled pose here put a frame of the open laptop on screen before the animation began
+    if (!running) { frame(frozen ?? (settled ? T.idle + 2 : 0)); if (settled) snapshot(); }
   };
 
   let drawnOnce = false;

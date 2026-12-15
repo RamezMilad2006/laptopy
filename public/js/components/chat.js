@@ -23,23 +23,14 @@ const greetingHTML = () =>
   `<div class="m a" dir="auto"><div class="txt">${richText(greetingText())}<div dir="ltr" class="en">You can also chat with me in English.</div></div></div>`;
 
 /**
- * The line beside the Robin ball writes itself out when the site opens, stays, then folds back into the ball.
- * Reduced motion gets the finished line with no typing.
+ * Both spoken lines are in the DOM from the first frame and arrive together on one fade (see .fabs-tips-in),
+ * so the two buttons read as a pair: same ball, same bubble, same entrance. Typing Robin's line out letter by
+ * letter made the two bubbles grow at different rates, which is what made them look mismatched.
  */
-function typeTip() {
+function showTips() {
   const el = document.querySelector('.fab .tip');
-  if (!el) return;
-  if (reducedMotion()) {
-    el.textContent = ROBIN_TIP;
-    return;
-  }
-  let i = 0;
-  const step = () => {
-    i += 1;
-    el.textContent = ROBIN_TIP.slice(0, i);
-    if (i < ROBIN_TIP.length) setTimeout(step, 55);
-  };
-  setTimeout(step, 350);
+  if (el) el.textContent = ROBIN_TIP;
+  requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('fabs-tips-in')));
 }
 
 function save() {
@@ -295,7 +286,7 @@ export function initChat() {
       <a class="wl" href="${esc(waLink(s.whatsapp))}" target="_blank" rel="noopener">${ICONS.wa} Prefer to talk to our team? WhatsApp us</a>
     </section>`;
   renderMessages();
-  typeTip();
+  showTips();
 
   onClick('open-chat', openChat);
   onClick('close-chat', closeChat);

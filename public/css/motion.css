@@ -21,7 +21,7 @@
 .fl.b { animation: float 6s ease-in-out -2s infinite; }
 .pin { animation: bob 2s ease-in-out infinite; }
 .fab { animation: bob 3.2s ease-in-out infinite; }
-.wfab { animation: bob 3.2s ease-in-out -1.5s infinite; }
+.wfab { animation: bob 3.2s ease-in-out infinite; }
 .fab:hover, .wfab:hover { animation-play-state: paused; transform: scale(1.08); }
 .pulse { animation: ring 2.2s infinite; }
 
