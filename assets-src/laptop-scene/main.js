@@ -34,7 +34,7 @@ const PIVOT_Z = -D / 2 + 0.06;
 const OPEN_DEG = 106;
 
 // ---------------------------------------------------------------- timeline
-const T = { fade: 0.9, open0: 0.8, openLen: 3.8, screen0: 3.5, screenLen: 1.1, logo0: 4.6, name0: 5.2, idle: 6.5 };
+const T = { fade: 0.9, open0: 0.8, openLen: 3.8, screen0: 3.5, screenLen: 1.1, reveal0: 5.2, revealLen: 0.65, idle: 6.5 };
 
 const easeInOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 const easeOut = (x) => 1 - Math.pow(1 - x, 3);
@@ -360,14 +360,15 @@ function buildLaptop(renderer, storeName) {
     const sRaw = easeOut(seg(t, T.screen0, T.screenLen));
     const flicker = t > T.screen0 && t < T.screen0 + 0.5 ? 1 - 0.35 * Math.max(0, Math.sin((t - T.screen0) * 38)) : 1;
     const on = sRaw * flicker * (open > 0.55 ? 1 : 0);
-    const logoP = seg(t, T.logo0, 1.2);
-    const nameP = seg(t, T.name0, 1.1);
-    // nothing is drawn here: the three pictures are already on the GPU and only their opacity and scale move
+    // The mark and the store name arrive as ONE gesture: the same 0.65 s ease-out on the same clock, so neither
+    // pops in ahead of the other. Nothing is drawn here: the three pictures are already on the GPU and only their
+    // opacity and scale move.
+    const revealP = easeOut(seg(t, T.reveal0, T.revealLen));
     screenMat.opacity = on;
-    markMat.opacity = on * easeOut(logoP);
-    markPlane.scale.setScalar(markW * (0.8 + 0.2 * easeOut(logoP)));
-    nameMat.opacity = on * easeOut(nameP);
-    namePlane.position.y = nameBaseY + (1 - easeOut(nameP)) * 0.02;
+    markMat.opacity = on * revealP;
+    markPlane.scale.setScalar(markW * (0.92 + 0.08 * revealP));
+    nameMat.opacity = on * revealP;
+    namePlane.position.y = nameBaseY + (1 - revealP) * 0.01;
     spill.intensity = 20 * on * (0.6 + 0.4 * open);
     glowMat.opacity = 0.2 * on * easeOut(seg(t, T.screen0 + 0.6, 1.6));
     logoMat.emissiveIntensity = 1.4 * on;
