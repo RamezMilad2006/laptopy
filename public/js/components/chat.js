@@ -22,15 +22,33 @@ const greetingText = () =>
 const greetingHTML = () =>
   `<div class="m a" dir="auto"><div class="txt">${richText(greetingText())}<div dir="ltr" class="en">You can also chat with me in English.</div></div></div>`;
 
+const WA_TIP = 'كلمنا على واتساب';
 /**
- * Both spoken lines are in the DOM from the first frame and arrive together on one fade (see .fabs-tips-in),
- * so the two buttons read as a pair: same ball, same bubble, same entrance. Typing Robin's line out letter by
- * letter made the two bubbles grow at different rates, which is what made them look mismatched.
+ * The owner wants both lines written out, one character at a time, starting together: the two bubbles are a pair
+ * and they type as a pair. Both fade in on the same transition first (see .fabs-tips-in), then fill.
+ * Reduced motion gets the finished lines with no typing.
  */
 function showTips() {
-  const el = document.querySelector('.fab .tip');
-  if (el) el.textContent = ROBIN_TIP;
-  requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('fabs-tips-in')));
+  const robin = document.querySelector('.fab .tip');
+  const wa = document.querySelector('.wfab .tip');
+  const start = () => requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('fabs-tips-in')));
+  if (!robin || reducedMotion()) {
+    if (robin) robin.textContent = ROBIN_TIP;
+    if (wa) wa.textContent = WA_TIP;
+    start();
+    return;
+  }
+  robin.textContent = '';
+  if (wa) wa.textContent = '';
+  start();
+  let i = 0;
+  const step = () => {
+    i += 1;
+    robin.textContent = ROBIN_TIP.slice(0, i);
+    if (wa) wa.textContent = WA_TIP.slice(0, i);
+    if (i < Math.max(ROBIN_TIP.length, WA_TIP.length)) setTimeout(step, 55);
+  };
+  setTimeout(step, 350);
 }
 
 function save() {

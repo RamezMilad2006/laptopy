@@ -460,34 +460,46 @@ export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion
   // unless the flag is in the URL, and nothing it does can change the animation.
   const perf = new URLSearchParams(location.search).get('perf') === '1';
   let firstFrameMs = 0;
+  let lastDrawMs = 0;
+  let prevTick = 0;
   let perfEl = null;
   let perfLast = 0;
   const perfTimes = [];
   let perfOver33 = 0;
   let perfWorst = 0;
-  function perfFrame(renderMs) {
-    perfTimes.push(renderMs);
+  function perfFrame(intervalMs) {
+    perfTimes.push(intervalMs);
     if (perfTimes.length > 60) perfTimes.shift();
-    perfOver33 += renderMs > 33 ? 1 : 0;
-    perfWorst = Math.max(perfWorst, renderMs);
+    perfOver33 += intervalMs > 33 ? 1 : 0;
+    perfWorst = Math.max(perfWorst, intervalMs);
     const now = performance.now();
     if (now - perfLast < 250 && !settled) return;
     perfLast = now;
     if (!perfEl) {
       perfEl = document.createElement('div');
       perfEl.id = 'perf-readout';
-      perfEl.style.cssText = 'position:fixed;left:8px;top:8px;z-index:9999;padding:8px 10px;border-radius:8px;background:#000c;color:#fff;font:600 12px/1.45 ui-monospace,monospace;white-space:pre;pointer-events:none';
+      perfEl.style.cssText = 'position:fixed;left:6px;top:6px;right:6px;z-index:9999;padding:10px 12px;border-radius:10px;background:#000e;color:#fff;font:700 15px/1.5 ui-monospace,SFMono-Regular,monospace;white-space:pre-wrap;word-break:break-word;pointer-events:none';
       document.body.appendChild(perfEl);
     }
     const avg = perfTimes.reduce((a, b) => a + b, 0) / Math.max(1, perfTimes.length);
     const ratio = renderer.getPixelRatio();
+    const gl = renderer.getContext();
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    const gpuName = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : 'no debug_renderer_info';
+    const gpuVendor = dbg ? String(gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL)) : '-';
+    const soft = /swiftshader|llvmpipe|softpipe|software|basic render|angle \(google/i.test(gpuName + ' ' + gpuVendor);
+    window.__perf = { gpuName, gpuVendor, soft, avg, worst: perfWorst, over33: perfOver33, frames: drawn, buildMs, firstFrameMs, dpr: ratio, w: canvas.width, h: canvas.height };
     perfEl.textContent = [
-      `frame avg   ${avg.toFixed(1)} ms`,
-      `worst frame ${perfWorst.toFixed(1)} ms`,
-      `over 33 ms  ${perfOver33} of ${drawn}`,
-      `build (3 canvases) ${buildMs.toFixed(0)} ms`,
-      `first frame (upload) ${firstFrameMs.toFixed(0)} ms`,
-      `dpr ${ratio}  ${canvas.width}x${canvas.height}`,
+      'LAPTOPY PERF',
+      `gpu: ${gpuName}`,
+      `vendor: ${gpuVendor}`,
+      `software: ${soft ? 'YES' : 'no'}`,
+      `frame avg ${avg.toFixed(1)} ms  (${(1000 / Math.max(1, avg)).toFixed(0)} fps)`,
+      `worst ${perfWorst.toFixed(0)} ms`,
+      `over 33 ms: ${perfOver33} of ${drawn}`,
+      `build ${buildMs.toFixed(0)} ms  draw call ${lastDrawMs.toFixed(0)} ms`,
+      `first frame ${firstFrameMs.toFixed(0)} ms`,
+      `dpr ${ratio}  canvas ${canvas.width}x${canvas.height}`,
     ].join('\n');
   }
 
@@ -522,7 +534,7 @@ export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion
     renderer.render(scene, camera);
     const renderMs = performance.now() - renderStart;
     if (!drawnOnce) { drawnOnce = true; firstFrameMs = renderMs; onFirstFrame?.(); }
-    if (perf) perfFrame(renderMs);
+    lastDrawMs = renderMs;
   }
 
   // the drawing buffer is not preserved, so the frame that is on screen when the loop stops is copied into the
@@ -571,6 +583,9 @@ export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion
   let drawn = 0;
   const SETTLE_AT = T.idle + 0.1; // the intro is over: lid open, camera arrived, name drawn
   const tick = (now) => {
+    // the interval between frames is what the eye sees; the draw call returns long before the frame is presented
+    if (perf && prevTick) perfFrame(now - prevTick);
+    prevTick = now;
     // the intro is the only moving part. Once it settles the canvas keeps its last frame and no frame callback
     // is requested at all, so the scene costs nothing while the visitor reads, scrolls or types.
     if ((now - t0) / 1000 >= SETTLE_AT) {
