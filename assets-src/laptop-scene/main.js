@@ -95,7 +95,7 @@ function drawMark(ctx, cx, cy, s, { dark = false } = {}) {
 // ---------------------------------------------------------------- screen content
 const SCREEN_W = W - 0.56;
 const SCREEN_H = LID_D - 0.85;
-const SCREEN_PX = 1800;
+const SCREEN_PX = 1024; // the screen is small on a phone; 1800 was four times the pixels for no visible gain
 const SCREEN_PY = Math.round(SCREEN_PX * (SCREEN_H / SCREEN_W));
 
 function drawScreen(ctx, { on, logo, name, storeName }) {
@@ -333,7 +333,7 @@ function buildLaptop(renderer, storeName) {
     const on = sRaw * flicker * (open > 0.55 ? 1 : 0);
     const logoP = seg(t, T.logo0, 1.2);
     const nameP = seg(t, T.name0, 1.1);
-    const q = (v) => Math.round(v * 200) / 200;
+    const q = (v) => Math.round(v * 90) / 90; // fine enough that the reveal reads as continuous
     if (q(on) !== drawn.on || q(logoP) !== drawn.logo || q(nameP) !== drawn.name) {
       Object.assign(drawn, { on: q(on), logo: q(logoP), name: q(nameP) });
       drawScreen(screenCtx, { on, logo: logoP, name: nameP, storeName });
@@ -389,7 +389,7 @@ function bakedEnvironment() {
 }
 
 // ---------------------------------------------------------------- scene, camera and loop
-export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion = false, time = null, onSlow = null, onSettled = null } = {}) {
+export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion = false, time = null, onSlow = null, onSettled = null, onFirstFrame = null } = {}) {
   const frozenRender = time !== null && time !== ''; // a fixed moment is requested (screenshots, poster)
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: frozenRender });
   renderer.setClearColor(0x000000, 0);
@@ -454,6 +454,7 @@ export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion
     look.copy(target).y += 0.25 * open;
     camera.lookAt(look);
     renderer.render(scene, camera);
+    if (!drawnOnce) { drawnOnce = true; onFirstFrame?.(); }
   }
 
   // the drawing buffer is not preserved, so the frame that is on screen when the loop stops is copied into the
@@ -479,6 +480,7 @@ export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion
     if (!running) { frame(frozen ?? T.idle + 2); if (settled) snapshot(); }
   };
 
+  let drawnOnce = false;
   let dprCap = 2;
   const frozen = time !== null && time !== '' && !Number.isNaN(Number(time)) ? Number(time) : reducedMotion ? T.idle + 2 : null;
   let running = false;
@@ -502,7 +504,7 @@ export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion
     // the intro is the only moving part. Once it settles the canvas keeps its last frame and no frame callback
     // is requested at all, so the scene costs nothing while the visitor reads, scrolls or types.
     if ((now - t0) / 1000 >= SETTLE_AT) {
-      frame(SETTLE_AT);
+      frame((now - t0) / 1000); // the real time, not the nominal one: otherwise the last frame jumps
       running = false;
       settled = true;
       snapshot();

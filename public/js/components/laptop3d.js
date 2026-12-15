@@ -92,6 +92,7 @@ async function start(storeName) {
       storeName,
       reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
       time: new URLSearchParams(location.search).get('lapt'), // ?lapt=4.2 freezes the animation at that second (used for screenshots)
+      onFirstFrame: showCanvas,
       onSettled: (url) => {
         // the intro is over: the scene hands over a copy of its last frame and the page shows that instead, so the
         // hero stays exactly as it looks while the scene asks for no more frames at all. The copy is only swapped in
@@ -110,11 +111,12 @@ async function start(storeName) {
     // The scene spends its first 600 ms fading in before the lid starts to open, and until it draws its first
     // frame the canvas is transparent. The poster therefore stays until the scene has had time to paint, so the
     // hero is never an empty space between the two.
-    setTimeout(() => {
-      // never bring the canvas back over a poster that has already taken over: that flip was the laptop
-      // disappearing and reappearing
+    // the poster leaves as soon as there is a real frame behind it - not on a timer, which used to leave the
+    // finished picture on screen for a moment after the animation had already started
+    const showCanvas = () => {
       if (!host.classList.contains('poster')) host.classList.add('ready');
-    }, 700);
+    };
+    setTimeout(showCanvas, 1200); // safety net if the first frame never reports
 
     applyVisibility();
   } catch (err) {
