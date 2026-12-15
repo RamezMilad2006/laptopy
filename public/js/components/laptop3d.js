@@ -85,6 +85,12 @@ async function start(storeName) {
   // kept the scene off machines that render it perfectly well - which is exactly what happened on his desktop.
   const gpu = graphicsInfo();
   if (!gpu.ok) return usePoster();
+  // the poster leaves as soon as there is a real frame behind it - not on a timer, which used to leave the
+  // finished picture on screen for a moment after the animation had already started. Declared before the scene is
+  // mounted: using it in the mount options ahead of its declaration threw and sent every device to the still.
+  const showCanvas = () => {
+    if (!host.classList.contains('poster')) host.classList.add('ready');
+  };
   await afterFirstPaint(host.querySelector('.lap3d-poster'));
   try {
     const { mountLaptop } = await import('/vendor/laptop-scene.js');
@@ -111,11 +117,6 @@ async function start(storeName) {
     // The scene spends its first 600 ms fading in before the lid starts to open, and until it draws its first
     // frame the canvas is transparent. The poster therefore stays until the scene has had time to paint, so the
     // hero is never an empty space between the two.
-    // the poster leaves as soon as there is a real frame behind it - not on a timer, which used to leave the
-    // finished picture on screen for a moment after the animation had already started
-    const showCanvas = () => {
-      if (!host.classList.contains('poster')) host.classList.add('ready');
-    };
     setTimeout(showCanvas, 1200); // safety net if the first frame never reports
 
     applyVisibility();
