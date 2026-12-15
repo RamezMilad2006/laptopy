@@ -469,8 +469,11 @@ body.chat-open .fab, body.chat-open .wfab { opacity: 0; pointer-events: none; tr
 /* after a few seconds (or the first scroll) the spoken lines fold back into the balls: the pill contracts to the
    ball itself, so there is never an empty rounded shape sitting there */
 body.fabs-tips-away .fab .tip, body.fabs-tips-away .wfab .tip { opacity: 0; pointer-events: none; }
-/* folded: a perfect circle. Setting only the width left a 46x56 ellipse on the phone, which is what he saw. */
-body.fabs-tips-away .fab { width: 56px; height: 56px; padding: 0; justify-content: center; border-radius: 50%; aspect-ratio: 1; }
+/* Folded: a perfect circle at every width. Two things kept it an ellipse: only the width was set (leaving 46x56 on
+   the phone), and on desktop the hidden line was still a flex item, so the pill kept its text width and measured
+   98x56. The line now leaves the layout when it folds, and the gap goes with it. */
+body.fabs-tips-away .fab { width: 56px; height: 56px; padding: 0; gap: 0; justify-content: center; border-radius: 50%; aspect-ratio: 1; }
+body.fabs-tips-away .fab .tip { position: absolute; opacity: 0; pointer-events: none; }
 @media (max-width: 700px) { body.fabs-tips-away .fab { width: 46px; height: 46px; } }
 .wfab { aspect-ratio: 1; }
 @media (max-width: 700px) {
