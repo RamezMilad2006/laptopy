@@ -461,14 +461,17 @@ export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion
   const snapshot = () => {
     try {
       const url = canvas.toDataURL('image/png');
-      if (url && url.length > 1000) onSettled?.(url);
+      if (!url || url.length < 1000) return;
+      const probe = new Image(); // decoded before it replaces anything on screen
+      probe.onload = () => onSettled?.(url);
+      probe.src = url;
     } catch { /* nothing to copy; the canvas keeps its last frame */ }
   };
 
   const resize = () => {
     const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
     if (w < 2 || h < 2) return; // the canvas stepped aside after the intro: nothing to size or draw
-    const cap = w <= 480 ? Math.min(1.5, dprCap) : dprCap; // phones render at 1.5x, desktop up to 2x
+    const cap = w <= 480 ? 1 : dprCap; // phones start at 1x: antialias on, resolution low, no stutter
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;

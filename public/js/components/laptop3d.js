@@ -68,6 +68,7 @@ function applyVisibility() {
 }
 
 function usePoster() {
+  if (host.classList.contains('poster')) return; // one-way: a fallback is never reversed for this visit
   host.classList.remove('ready'); // the canvas is off: the picture has to come back
   host.classList.add('poster');
   host.querySelector('img').hidden = false;
@@ -93,9 +94,10 @@ async function start(storeName) {
       time: new URLSearchParams(location.search).get('lapt'), // ?lapt=4.2 freezes the animation at that second (used for screenshots)
       onSettled: (url) => {
         // the intro is over: the scene hands over a copy of its last frame and the page shows that instead, so the
-        // hero stays exactly as it looks while the scene asks for no more frames at all
+        // hero stays exactly as it looks while the scene asks for no more frames at all. The copy is only swapped in
+        // once it has decoded, otherwise the hero blanks for a frame while the image loads.
         const img = host.querySelector('.lap3d-poster');
-        if (img && url) img.src = url;
+        if (img && url) { const pre = new Image(); pre.onload = () => { img.src = url; }; pre.src = url; }
         host.classList.add('poster');
         host.classList.remove('ready');
       },
@@ -109,7 +111,9 @@ async function start(storeName) {
     // frame the canvas is transparent. The poster therefore stays until the scene has had time to paint, so the
     // hero is never an empty space between the two.
     setTimeout(() => {
-      host.classList.add('ready');
+      // never bring the canvas back over a poster that has already taken over: that flip was the laptop
+      // disappearing and reappearing
+      if (!host.classList.contains('poster')) host.classList.add('ready');
     }, 700);
 
     applyVisibility();

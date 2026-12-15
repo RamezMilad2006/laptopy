@@ -423,8 +423,11 @@ body.fabs-over-card .wfab { left: 10px; }
 
 /* ---------- Design pass: the floating pair ---------- */
 .fab, .wfab { bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
-.fab { height: 56px; padding: 0 18px 0 14px; border-radius: 999px; box-shadow: 0 14px 34px #00000059, 0 0 0 1px #ffffff1f; transition: width 0.25s ease, padding 0.25s ease, border-radius 0.25s ease, opacity 0.25s ease, transform 0.25s ease; }
-.fab .tip { font-size: 14px; font-weight: 600; display: inline; }
+/* The ball is a circle at every moment, from the first frame: fixed box, no size transition. Its line is a separate
+   bubble beside it, so typing never stretches the ball. */
+.fab { width: 56px; height: 56px; padding: 0; gap: 0; justify-content: center; border-radius: 50%; box-shadow: 0 14px 34px #00000059, 0 0 0 1px #ffffff1f; transition: opacity 0.25s ease, transform 0.25s ease; }
+.fab .pulse { border-radius: 50%; }
+.fab .tip { position: absolute; right: calc(100% + 10px); top: 50%; transform: translateY(-50%); width: max-content; max-width: 46vw; padding: 8px 12px; font-size: 13px; font-weight: 600; white-space: nowrap; color: #eaf0ff; background: #16264d; border-radius: 12px; box-shadow: 0 8px 20px #00000059; }
 .wfab { position: fixed; width: 56px; height: 56px; box-shadow: 0 14px 34px #25d36666, 0 0 0 1px #ffffff24; }
 .wfab .tip {
   position: absolute; left: calc(100% + 10px); top: 50%; transform: translateY(-50%);
@@ -433,7 +436,6 @@ body.fabs-over-card .wfab { left: 10px; }
 }
 .fab .tip, .wfab .tip { transition: opacity 0.25s ease, transform 0.25s ease; }
 /* as the page moves they step back: compact size, spoken line hidden, still tappable */
-body.fabs-shrunk .fab { height: 48px; padding: 0 12px; }
 body.fabs-shrunk .wfab { width: 48px; height: 48px; }
 body.fabs-shrunk .fab .tip, body.fabs-shrunk .wfab .tip { opacity: 0; pointer-events: none; }
 body.fabs-ghost .fab, body.fabs-ghost .wfab { opacity: 0.9; transform: none; }
@@ -469,13 +471,10 @@ body.chat-open .fab, body.chat-open .wfab { opacity: 0; pointer-events: none; tr
 /* after a few seconds (or the first scroll) the spoken lines fold back into the balls: the pill contracts to the
    ball itself, so there is never an empty rounded shape sitting there */
 body.fabs-tips-away .fab .tip, body.fabs-tips-away .wfab .tip { opacity: 0; pointer-events: none; }
-/* Folded: a perfect circle at every width. Two things kept it an ellipse: only the width was set (leaving 46x56 on
-   the phone), and on desktop the hidden line was still a flex item, so the pill kept its text width and measured
-   98x56. The line now leaves the layout when it folds, and the gap goes with it. */
-body.fabs-tips-away .fab { width: 56px; height: 56px; padding: 0; gap: 0; justify-content: center; border-radius: 50%; aspect-ratio: 1; }
-body.fabs-tips-away .fab .tip { position: absolute; opacity: 0; pointer-events: none; }
-@media (max-width: 700px) { body.fabs-tips-away .fab { width: 46px; height: 46px; } }
+/* folded: the bubble goes, the ball stays exactly the same size it was on the first frame */
+body.fabs-tips-away .fab .tip { opacity: 0; pointer-events: none; }
 .wfab { aspect-ratio: 1; }
+@media (max-width: 700px) { .fab { width: 46px; height: 46px; } }
 @media (max-width: 700px) {
   body.fabs-tips-away .fab .tip, body.fabs-tips-away .wfab .tip { transform: translateY(6px) scale(0.96); }
 }
