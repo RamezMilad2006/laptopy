@@ -17,9 +17,10 @@
 import {
   ACESFilmicToneMapping, AdditiveBlending, CanvasTexture, CircleGeometry, CubeTexture, CylinderGeometry, DirectionalLight, DoubleSide,
   Group, InstancedMesh, MathUtils, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Object3D,
-  PerspectiveCamera, PlaneGeometry, PointLight, Scene, Shape, ShapeGeometry, SRGBColorSpace, Vector3,
+  PerspectiveCamera, PlaneGeometry, PMREMGenerator, PointLight, Scene, Shape, ShapeGeometry, SRGBColorSpace, Vector3,
   WebGLRenderer,
 } from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 // ---------------------------------------------------------------- dimensions (1 unit ~ 2.3 cm)
@@ -150,14 +151,14 @@ function buildLaptop(renderer, storeName) {
   const root = new Group();
 
   // ----- materials
-  const aluminium = track(new MeshStandardMaterial({ color: 0xaab2c0, metalness: 1, roughness: 0.34, envMapIntensity: 1.0 }));
+  const aluminium = track(new MeshPhysicalMaterial({ color: 0xaab2c0, metalness: 1, roughness: 0.4, clearcoat: 0.12, clearcoatRoughness: 0.45, envMapIntensity: 1.0 }));
   const keyMat = track(new MeshStandardMaterial({ color: 0x080a0f, roughness: 0.62, metalness: 0.1, envMapIntensity: 0.3 }));
   const wellMat = track(new MeshStandardMaterial({ color: 0x06080c, roughness: 0.85, metalness: 0 }));
   const bezelMat = track(new MeshStandardMaterial({ color: 0x04060a, roughness: 0.35, metalness: 0.2 }));
-  const padMat = track(new MeshStandardMaterial({ color: 0x9ea7b6, metalness: 1, roughness: 0.18, envMapIntensity: 1.0 }));
+  const padMat = track(new MeshPhysicalMaterial({ color: 0x9ea7b6, metalness: 1, roughness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.25, envMapIntensity: 1.0 }));
   const grooveMat = track(new MeshStandardMaterial({ color: 0x6c7484, metalness: 0.9, roughness: 0.55 }));
   const hingeMat = track(new MeshStandardMaterial({ color: 0x15181f, metalness: 0.9, roughness: 0.4 }));
-  const glassMat = track(new MeshStandardMaterial({ color: 0xffffff, metalness: 0, roughness: 0.04, transparent: true, opacity: 0.1, envMapIntensity: 1.6, depthWrite: false }));
+  const glassMat = track(new MeshPhysicalMaterial({ color: 0xffffff, metalness: 0, roughness: 0.04, transparent: true, opacity: 0.1, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.6, depthWrite: false }));
 
   // ----- body
   const body = new Mesh(track(new RoundedBoxGeometry(W, BASE_H, D, 3, 0.15)), aluminium);
@@ -252,6 +253,10 @@ function buildLaptop(renderer, storeName) {
   const screenCanvas = makeCanvas(SCREEN_PX, SCREEN_PY);
   const screenCtx = screenCanvas.getContext('2d');
   const screenTex = canvasTexture(screenCanvas, renderer);
+  screenTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  screenTex.minFilter = 1008; // LinearMipmapLinearFilter: no shimmer when the lid is tilted
+  screenTex.generateMipmaps = true;
+  screenTex.needsUpdate = true;
   track(screenTex);
   const screenMat = track(new MeshBasicMaterial({ map: screenTex, toneMapped: false }));
   const screen = new Mesh(track(roundedPlane(SCREEN_W, SCREEN_H, 0.16)), screenMat);
@@ -386,18 +391,18 @@ function bakedEnvironment() {
 // ---------------------------------------------------------------- scene, camera and loop
 export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion = false, time = null, onSlow = null, onSettled = null } = {}) {
   const frozenRender = time !== null && time !== ''; // a fixed moment is requested (screenshots, poster)
-  const renderer = new WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: frozenRender });
+  const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: frozenRender });
   renderer.setClearColor(0x000000, 0);
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.92;
   renderer.outputColorSpace = SRGBColorSpace;
 
   const scene = new Scene();
-  // The environment used to be generated at runtime: RoomEnvironment rendered into a PMREM cube, which costs
-  // 2.7 s on a software renderer and tens of milliseconds of frozen main thread on real hardware. The metals only
-  // need a soft sky-over-floor gradient with one bright spot for the rim, so it is baked here into six 32x32
-  // faces - the same reflection shape, built in about a millisecond, with no cube render and no convolution.
-  const env = { texture: bakedEnvironment() };
+  // The environment is a PMREM of RoomEnvironment. A baked 32x32 cube was tried to save the init cost and it was
+  // far too coarse to light metal: it tinted the whole laptop blue and broke the edges into a dashed outline.
+  // The cost is real but it is paid once, on the GPU, behind the poster.
+  const pmrem = new PMREMGenerator(renderer);
+  const env = pmrem.fromScene(new RoomEnvironment(), 0.04);
   scene.environment = env.texture;
   scene.environmentIntensity = 0.8;
 
@@ -463,7 +468,7 @@ export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion
   const resize = () => {
     const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
     if (w < 2 || h < 2) return; // the canvas stepped aside after the intro: nothing to size or draw
-    const cap = w <= 480 ? 1 : dprCap; // a phone cannot resolve more than 1x here, and it costs the most
+    const cap = w <= 480 ? Math.min(1.5, dprCap) : dprCap; // phones render at 1.5x, desktop up to 2x
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
@@ -471,7 +476,7 @@ export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion
     if (!running) { frame(frozen ?? T.idle + 2); if (settled) snapshot(); }
   };
 
-  let dprCap = 1.5;
+  let dprCap = 2;
   const frozen = time !== null && time !== '' && !Number.isNaN(Number(time)) ? Number(time) : reducedMotion ? T.idle + 2 : null;
   let running = false;
   let raf = 0;
@@ -554,7 +559,8 @@ export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion
       ro.disconnect();
       window.removeEventListener('pointermove', onPointer);
       laptop.dispose();
-      env.texture?.dispose?.();
+      env.dispose?.();
+      pmrem.dispose();
       renderer.dispose();
       renderer.forceContextLoss?.();
     },

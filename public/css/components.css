@@ -469,8 +469,10 @@ body.chat-open .fab, body.chat-open .wfab { opacity: 0; pointer-events: none; tr
 /* after a few seconds (or the first scroll) the spoken lines fold back into the balls: the pill contracts to the
    ball itself, so there is never an empty rounded shape sitting there */
 body.fabs-tips-away .fab .tip, body.fabs-tips-away .wfab .tip { opacity: 0; pointer-events: none; }
-body.fabs-tips-away .fab { width: 56px; padding: 0; justify-content: center; border-radius: 50%; }
-@media (max-width: 700px) { body.fabs-tips-away .fab { width: 46px; } }
+/* folded: a perfect circle. Setting only the width left a 46x56 ellipse on the phone, which is what he saw. */
+body.fabs-tips-away .fab { width: 56px; height: 56px; padding: 0; justify-content: center; border-radius: 50%; aspect-ratio: 1; }
+@media (max-width: 700px) { body.fabs-tips-away .fab { width: 46px; height: 46px; } }
+.wfab { aspect-ratio: 1; }
 @media (max-width: 700px) {
   body.fabs-tips-away .fab .tip, body.fabs-tips-away .wfab .tip { transform: translateY(6px) scale(0.96); }
 }
