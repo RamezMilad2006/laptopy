@@ -419,7 +419,7 @@ function bakedEnvironment() {
 // ---------------------------------------------------------------- scene, camera and loop
 export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion = false, time = null, onSlow = null, onSettled = null, onFirstFrame = null } = {}) {
   const frozenRender = time !== null && time !== ''; // a fixed moment is requested (screenshots, poster)
-  const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: frozenRender });
+  const renderer = new WebGLRenderer({ canvas, antialias: (window.devicePixelRatio || 1) < 2, alpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: frozenRender });
   renderer.setClearColor(0x000000, 0);
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.92;
@@ -584,7 +584,7 @@ export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion
   };
 
   let drawnOnce = false;
-  let dprCap = 2;
+  let dprCap = 3;
   const frozen = time !== null && time !== '' && !Number.isNaN(Number(time)) ? Number(time) : reducedMotion ? T.idle + 2 : null;
   let running = false;
   let raf = 0;
@@ -636,7 +636,7 @@ export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion
       // under one frame per second this device cannot draw the scene at all: the page gets the still picture
       // after a single window instead of stuttering for six seconds. Real hardware never comes close.
       const dead = drawn > 8 && average > 1200;
-      if (slowWindows === 1 && dprCap > 1) { dprCap = 1; window.__mark?.('dpr-demoted'); resize(); }
+      if (slowWindows === 1 && dprCap > 1) { dprCap = dprCap > 2 ? 2 : 1; window.__mark?.('dpr-demoted'); resize(); }
       if (dead) { cancelAnimationFrame(raf); onSlow?.(); }
     }
   };
