@@ -143,6 +143,20 @@ export class PgLaptopRepository {
     return this.updateWith(id, (current) => ({ ...current, ...patch }));
   }
 
+  /**
+   * A cheap fingerprint of the whole catalogue: row count, the highest sequence and a checksum over id, price and
+   * stock. One aggregate query, no payload, so the app can ask "did anything change?" on every open and foreground.
+   * Any insert, delete, price edit or stock change moves it.
+   */
+  async version() {
+    const { rows } = await this.#pool.query(`SELECT count(*)::int AS n,
+        COALESCE(max(seq), 0)::text AS seq,
+        COALESCE(md5(string_agg(id || ':' || COALESCE(data->>'price', '') || ':' || COALESCE(data->>'inStock', ''), ',' ORDER BY id)), 'empty') AS hash
+      FROM laptops`);
+    const row = rows[0] ?? { n: 0, seq: '0', hash: 'empty' };
+    return { count: row.n, version: `${row.n}-${row.seq}-${String(row.hash).slice(0, 16)}` };
+  }
+
   /** Read-modify-write one laptop inside a transaction. `change` receives a copy and returns the new version (it may throw). */
   updateWith(id, change) {
     return this.#tx(async (db) => {

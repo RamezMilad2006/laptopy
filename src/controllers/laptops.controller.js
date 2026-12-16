@@ -36,6 +36,25 @@ export function createLaptopsController({ laptops }) {
       res.json({ laptops: wantsAll ? await laptops.listAll() : await laptops.listPublic() });
     },
 
+    /**
+     * Did anything change? The app asks this on open and when it comes back to the foreground. Deliberately tiny
+     * and never cached: a stale version would leave a customer looking at old prices.
+     */
+    async version(_req, res) {
+      res.set('cache-control', 'no-store');
+      if (typeof laptops.version === 'function') {
+        const { count, version } = await laptops.version();
+        return res.json({ version, count });
+      }
+      // repositories that cannot answer with one aggregate: hash the list itself, so a price or stock edit still
+      // moves the version. 918 rows of id/price/stock is about a millisecond.
+      const items = await laptops.listPublic();
+      const text = items.map((l) => `${l.id}:${l.price}:${l.inStock === false ? 0 : 1}`).sort().join(',');
+      let h = 0;
+      for (let i = 0; i < text.length; i += 1) h = (h * 31 + text.charCodeAt(i)) | 0;
+      return res.json({ version: `${items.length}-${(h >>> 0).toString(16)}`, count: items.length });
+    },
+
     async get(req, res) {
       const item = req.user?.isAdmin
         ? (await laptops.listAll()).find((l) => l.id === req.params.id)

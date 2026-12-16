@@ -1,6 +1,9 @@
 import { api } from './api.js';
 import { devSignIn, googleSignIn, initAuth, signOut } from './auth.js';
 import { initChat } from './components/chat.js';
+import { initPwa } from './components/pwa.js';
+import { catalogueState, syncCatalogue, watchForeground } from './catalogue-cache.js';
+import { mountPhotoPack } from './components/photo-pack.js';
 import { initFloatingActions } from './components/floating-actions.js';
 import { initImageWarm } from './components/image-warm.js';
 import { placeLaptop } from './components/laptop3d.js';
@@ -48,6 +51,37 @@ function pageHTML() {
   return shopPage();
 }
 
+/** The last-synced line: a cached price must never look live, so it says which one it is. */
+function paintSynced() {
+  const el = $('#synced');
+  if (!el) return;
+  const { syncedAt, offline } = catalogueState();
+  if (!syncedAt) { el.hidden = true; return; }
+  const time = new Date(syncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  el.hidden = false;
+  el.classList.toggle('is-offline', offline);
+  el.textContent = offline
+    ? `Offline copy · prices as of ${time}`
+    : `Prices checked at ${time}`;
+}
+
+/**
+ * Ask the server whether the catalogue changed. A swap updates the data and only re-renders the shop grid; an open
+ * device page, the compare selection and the scroll position are left alone (the ids are stable, so they survive).
+ */
+function refreshCatalogue() {
+  return syncCatalogue({
+    onUpdate: () => {
+      paintSynced();
+      if (state.tab === 'shop' && !state.device) {
+        const y = window.scrollY;
+        renderPage({ animate: false });
+        requestAnimationFrame(() => window.scrollTo(0, y));
+      }
+    },
+  }).then(() => paintSynced());
+}
+
 /** Draws the current page. `animate` plays the entrance animation (only when the person navigates). */
 function renderPage({ animate = false } = {}) {
   const page = $('#page');
@@ -56,6 +90,7 @@ function renderPage({ animate = false } = {}) {
   clearTimeout(entranceTimer);
   if (animate) entranceTimer = setTimeout(() => page.classList.remove('pg'), 1800);
   if (state.tab === 'shop') placeLaptop(state.config.store.name);
+  if (state.tab === 'shop') { paintSynced(); mountPhotoPack($('#photopack')); }
   const laptop = state.tab === 'laptop' ? byId(state.laptopId) : null;
   document.title = laptop ? `${laptop.brand} ${modelName(laptop)} – Laptopy` : TITLES[state.tab] ?? TITLES.shop;
 }
@@ -154,6 +189,13 @@ async function boot() {
   $('#foot').innerHTML = footerHTML();
   renderPage({ animate: true });
   initChat();
+  initPwa();
+  // The first frame of the 3D intro owns the main thread for a moment, so the first catalogue check is scheduled
+  // after it, with one retry, and every failure keeps the cached copy and stays silent.
+  setTimeout(refreshCatalogue, 1500);
+  setTimeout(() => { if (!catalogueState().syncedAt) refreshCatalogue(); }, 9000);
+  watchForeground(refreshCatalogue);
+  document.addEventListener('catalogue-state', paintSynced);
   initFloatingActions();
   initImageWarm();
   window.addEventListener('hashchange', () => go(routeFromHash()));

@@ -179,9 +179,15 @@ async function send(text) {
     reply.mode = result.mode;
   } catch (err) {
     if (!typer.text) {
-      typer.push(err instanceof ApiError && err.status === 429
-        ? err.message
-        : 'ماقدرتش أرد دلوقتي، جرّب تاني بعد شوية.\nSorry, I could not answer right now. Please try again.');
+      // Robin answers from the server, so with no connection he says so calmly instead of spinning or erroring.
+      // Everything else in the app keeps working from the offline copy.
+      const offline = !navigator.onLine || !(err instanceof ApiError);
+      if (offline) {
+        typer.push('روبن محتاج نت.\nRobin needs a connection to answer. The catalogue still works offline.');
+        reply.retry = text.trim();
+      } else {
+        typer.push(err.status === 429 ? err.message : 'ماقدرتش أرد دلوقتي، جرّب تاني بعد شوية.\nSorry, I could not answer right now. Please try again.');
+      }
     }
   }
   await typer.done();

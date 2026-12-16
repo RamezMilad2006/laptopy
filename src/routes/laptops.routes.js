@@ -10,6 +10,9 @@ export function laptopsRoutes({ laptops, images, importer }) {
   // ---- public ----
   router.get('/', laptops.list);
 
+  // declared before '/:id' so "version" is not read as an id
+  router.get('/version', laptops.version);
+
   // ---- admin only (declared before '/:id' so "template.xlsx" is not read as an id) ----
   router.get('/template.xlsx', requireAdmin, importer.template);
   router.post('/import', requireAdmin, rawFile, importer.importFile);

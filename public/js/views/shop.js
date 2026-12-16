@@ -194,7 +194,10 @@ export function shopPage() {
   const s = state.filters.sort;
   return `${heroHTML()}
   <main class="wrap" id="catalogue">
-    <div class="sh"><h2>Our devices</h2><p class="mu">Every laptop in stock, with full specs and clear prices. Compare models side by side, or ask Robin to pick for you.</p></div>
+    <div class="sh"><h2>Our devices</h2><p class="mu">Every laptop in stock, with full specs and clear prices. Compare models side by side, or ask Robin to pick for you.</p>
+      <div class="synced" id="synced" hidden></div>
+      <div class="photopack" id="photopack" hidden></div>
+    </div>
     <div class="qbar">
       <input id="qtop" type="search" placeholder="Search model, processor or RAM" value="${esc(state.filters.q)}" data-input="qtop" autocomplete="off" aria-label="Search devices">
       <button type="button" class="qclear" data-action="clear-search" aria-label="Clear search">${ICONS.close}</button>
