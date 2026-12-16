@@ -12,8 +12,8 @@ import { ensureFull, loadCatalogue, loadCompare, loadDevice, reloadLaptops } fro
 import { startEffects } from './effects.js';
 import { onClick, startEvents } from './events.js';
 import { hooks } from './hooks.js';
-import { MAX_COMPARE, byId, isAdmin, state } from './state.js';
-import { $, esc, toast } from './utils.js';
+import { MAX_COMPARE, byId, isAdmin, state, store } from './state.js';
+import { $, esc, money, toast } from './utils.js';
 import { modelName } from '/shared/model-name.js';
 import { closeViewer, productPage, registerProductHandlers } from './views/product.js';
 import { comparePage, registerCompareHandlers } from './views/compare.js';
@@ -72,14 +72,39 @@ function paintSynced() {
  * Ask the server whether the catalogue changed. A swap updates the data and only re-renders the shop grid; an open
  * device page, the compare selection and the scroll position are left alone (the ids are stable, so they survive).
  */
-function refreshCatalogue() {
+function refreshCatalogue(force = false) {
+  const y0 = window.scrollY;
   return syncCatalogue({
-    onUpdate: () => {
+    force,
+    onUpdate: (items) => {
       paintSynced();
-      if (state.tab === 'shop' && !state.device) {
-        const y = window.scrollY;
+      if (Array.isArray(items) && items.length) {
+        // the swap writes the offline snapshot; the in-memory list the pages draw from has to move with it, or the
+        // re-render below paints the same old rows. Keep the order and the row count the page already has.
+        const fresh = new Map(items.map((l) => [l.id, l]));
+        state.laptops = state.laptops.map((l) => fresh.get(l.id) ?? l);
+        // the shop grid draws from the paged rows, not from state.laptops
+        if (Array.isArray(state.page) && state.page.length) state.page = state.page.map((l) => fresh.get(l.id) ?? l);
+        // An open device page keeps its DOM (no re-render, so the photo pack, scroll and compare selection survive);
+        // its price is the only line that can go stale, so patch that in place.
+        const open = state.tab === 'laptop' && state.laptopId ? fresh.get(state.laptopId) : null;
+        const priceEl = open ? $('.pd-price') : null;
+        if (priceEl) priceEl.textContent = money(open.price, store().currency);
+      }
+      if (state.tab === 'shop') {
         renderPage({ animate: false });
-        requestAnimationFrame(() => window.scrollTo(0, y));
+        requestAnimationFrame(() => window.scrollTo(0, y0));
+        // the rows and facet counts come from the server; re-pull the page this person is looking at, then paint
+        // again with the same scroll position
+        loadCatalogue()
+          .then(() => {
+            if (state.tab !== 'shop') return;
+            renderPage({ animate: false });
+            requestAnimationFrame(() => window.scrollTo(0, y0));
+            // the grid's images settle after the paint; put the reader back where they were once it has
+            setTimeout(() => { if (state.tab === 'shop') window.scrollTo(0, y0); }, 200);
+          })
+          .catch(() => {});
       }
     },
   }).then(() => paintSynced());
@@ -208,6 +233,11 @@ async function boot() {
   setTimeout(() => { if (!catalogueState().syncedAt) refreshCatalogue(); }, 9000);
   watchForeground(refreshCatalogue);
   document.addEventListener('catalogue-state', paintSynced);
+  // ?perf=1 exposes the catalogue refresh so the swap can be exercised without waiting for a real deploy
+  if (new URLSearchParams(location.search).has('perf')) {
+    window.__refreshCatalogue = () => refreshCatalogue(true);
+    window.__state = state;
+  }
   initFloatingActions();
   initImageWarm();
   window.addEventListener('hashchange', () => go(routeFromHash()));
