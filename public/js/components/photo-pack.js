@@ -12,6 +12,9 @@ const DIR = '/photos-small/';
 let manifest = null;
 let running = false;
 let abort = null;
+// the paint of the line that is in the document right now: the catalogue re-renders (a price swap, a tab change)
+// replaces that element, and progress has to follow the element the visitor can see rather than the one it started in
+let emit = null;
 
 const cacheOpen = () => caches.open(CACHE);
 
@@ -37,20 +40,34 @@ export async function startPhotoPack(onProgress) {
   running = true;
   abort = new AbortController();
   const cache = await cacheOpen();
-  let done = info.stored;
-  onProgress?.({ done, total: info.total, state: 'running' });
+  // count what is actually in the cache as we walk the list, not a number read once when the line was drawn: a
+  // resumed pack skipped every stored file without counting it, so the line froze at its first number while the
+  // download ran to the end, and it never reached the "ready offline" state
+  let done = 0;
+  let painted = 0;
+  const report = (s) => (emit ?? onProgress)?.(s);
+  const tick = (force = false) => {
+    if (!force && done - painted < 5) return;
+    painted = done;
+    report({ done, total: info.total, state: 'running' });
+  };
   for (const file of info.files) {
     if (abort.signal.aborted) break;
     const url = DIR + file;
     const hit = await cache.match(url);
-    if (hit) continue;
+    if (hit) { done += 1; tick(); continue; }
     try {
       const res = await fetch(url, { signal: abort.signal });
-      if (res.ok) { await cache.put(url, res.clone()); done += 1; onProgress?.({ done, total: info.total, state: 'running' }); }
+      if (res.ok) { await cache.put(url, res.clone()); }
     } catch { if (abort.signal.aborted) break; /* one bad photo must not stop the pack */ }
+    done += 1;
+    tick();
   }
   running = false;
-  onProgress?.({ done, total: info.total, state: abort.signal.aborted ? 'cancelled' : 'done' });
+  tick(true);
+  // the final state comes from the cache itself, so a file that failed to store cannot leave the line short
+  const stored = await packInfo();
+  report({ done: stored?.stored ?? done, total: info.total, state: abort.signal.aborted ? 'cancelled' : 'done' });
   abort = null;
 }
 
@@ -73,6 +90,7 @@ export async function mountPhotoPack(el) {
     }
     el.innerHTML = `<button type="button" class="pp-b" data-photo-pack="start">Save device photos for offline · ${human(info.bytes)}</button>${metered ? '<span class="pp-w">mobile data</span>' : ''}`;
   };
+  emit = paint;
   el.addEventListener('click', (e) => {
     const action = e.target.closest('[data-photo-pack]')?.dataset.photoPack;
     if (action === 'start') { paint({ state: 'running' }); startPhotoPack(paint); }
