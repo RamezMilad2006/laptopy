@@ -302,11 +302,12 @@ function buildLaptop(renderer, storeName) {
   lid.add(glass);
 
   // a soft diagonal reflection that slowly drifts across the glass
-  const sheenCanvas = makeCanvas(512, 128);
+  const SHEEN_W = 512, SHEEN_H = 128;
+  const sheenCanvas = makeCanvas(SHEEN_W, SHEEN_H);
   const shc = sheenCanvas.getContext('2d');
-  const sh = shc.createLinearGradient(0, 0, 256, 0);
+  const sh = shc.createLinearGradient(0, 0, SHEEN_W, 0);
   sh.addColorStop(0, 'rgba(255,255,255,0)'); sh.addColorStop(0.5, 'rgba(255,255,255,0.9)'); sh.addColorStop(1, 'rgba(255,255,255,0)');
-  shc.fillStyle = sh; shc.fillRect(0, 0, 256, 64);
+  shc.fillStyle = sh; shc.fillRect(0, 0, SHEEN_W, SHEEN_H);
   const sheenTex = track(new CanvasTexture(sheenCanvas));
   const sheenMat = track(new MeshBasicMaterial({ map: sheenTex, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
   const sheen = new Mesh(track(new PlaneGeometry(3.2, LID_D)), sheenMat);
@@ -322,8 +323,11 @@ function buildLaptop(renderer, storeName) {
   lid.add(cam);
 
   // backlit logo on the lid's cover
-  const logoCanvas = makeCanvas(1024, 1024);
-  drawMark(logoCanvas.getContext('2d'), 256, 256, 500, { dark: true });
+  const LOGO_PX = 1024;
+  const logoCanvas = makeCanvas(LOGO_PX, LOGO_PX);
+  // centred on the canvas and 98 percent of it, derived from the canvas size rather than written as pixels: fixed
+  // coordinates broke the moment the canvas was enlarged, which is what made the backlit logo snap small and off-centre
+  drawMark(logoCanvas.getContext('2d'), LOGO_PX / 2, LOGO_PX / 2, LOGO_PX * 0.977, { dark: true });
   const logoTex = canvasTexture(logoCanvas, renderer);
   track(logoTex);
   const logoMat = track(new MeshStandardMaterial({ map: logoTex, transparent: true, metalness: 0.6, roughness: 0.22, emissive: 0x9fbfff, emissiveMap: logoTex, emissiveIntensity: 0, envMapIntensity: 1.2 }));
@@ -338,11 +342,12 @@ function buildLaptop(renderer, storeName) {
   lid.add(spill);
 
   // soft contact shadow on the ground
-  const shadowCanvas = makeCanvas(512, 512); // the contact shadow is a baked texture, not a shadow map
+  const SHADOW_PX = 512; // the contact shadow is a baked texture, not a shadow map
+  const shadowCanvas = makeCanvas(SHADOW_PX, SHADOW_PX);
   const sctx = shadowCanvas.getContext('2d');
-  const sg = sctx.createRadialGradient(128, 128, 8, 128, 128, 126);
+  const sg = sctx.createRadialGradient(SHADOW_PX / 2, SHADOW_PX / 2, SHADOW_PX / 64, SHADOW_PX / 2, SHADOW_PX / 2, SHADOW_PX / 2);
   sg.addColorStop(0, 'rgba(0,0,0,1)'); sg.addColorStop(0.5, 'rgba(0,0,0,0.5)'); sg.addColorStop(1, 'rgba(0,0,0,0)');
-  sctx.fillStyle = sg; sctx.fillRect(0, 0, 256, 256);
+  sctx.fillStyle = sg; sctx.fillRect(0, 0, SHADOW_PX, SHADOW_PX);
   const shadowTex = track(new CanvasTexture(shadowCanvas));
   const shadowMat = track(new MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0.8 }));
   const shadow = new Mesh(track(new PlaneGeometry(1, 1)), shadowMat);
