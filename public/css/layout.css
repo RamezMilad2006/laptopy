@@ -95,7 +95,7 @@ main.wrap { padding-top: 26px; padding-bottom: 20px; }
 .sh h2 { font-size: 28px; margin-bottom: 4px; }
 
 .shopw { display: grid; grid-template-columns: 250px 1fr; gap: 26px; align-items: start; }
-.side { position: sticky; top: 90px; padding: 16px; background: var(--glass); border: 1px solid var(--line); border-radius: var(--radius); backdrop-filter: blur(14px); }
+.side { position: sticky; top: 90px; padding: 16px; background: rgba(11, 23, 48, 0.92); border: 1px solid var(--line); border-radius: var(--radius); }
 .side h4 { margin: 14px 0 8px; font-size: 12px; font-weight: 600; color: var(--mu); }
 .side h4:first-child, .side-body > h4:first-child { margin-top: 0; }
 .side .pills { display: flex; flex-direction: column; gap: 6px; }
@@ -146,7 +146,7 @@ main.wrap { padding-top: 26px; padding-bottom: 20px; }
 .sg b { display: block; margin-bottom: 4px; }
 .sg span { color: var(--mu); font-size: 13.5px; }
 
-.visit { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 44px; padding: 24px; background: var(--glass); border: 1px solid var(--line); border-radius: 22px; backdrop-filter: blur(14px); }
+.visit { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 44px; padding: 24px; background: rgba(11, 23, 48, 0.92); border: 1px solid var(--line); border-radius: 22px; }
 .visit h2 { margin-bottom: 10px; font-size: 26px; }
 .adr2 { margin: 0 0 16px; font-size: 17px; line-height: 1.8; }
 .vb { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
@@ -173,7 +173,7 @@ main.wrap { padding-top: 26px; padding-bottom: 20px; }
 .orb svg { width: 28px; }
 
 /* ---------- Footer ---------- */
-.ft { margin-top: 40px; padding: 34px var(--gutter) 20px; background: rgba(6, 12, 26, 0.72); backdrop-filter: blur(14px); border-top: 1px solid var(--line); color: #aab0d8; }
+.ft { margin-top: 40px; padding: 34px var(--gutter) 20px; background: rgba(11, 23, 48, 0.92); border-top: 1px solid var(--line); color: #aab0d8; }
 .fc { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 24px; }
 .fc b { display: block; margin-bottom: 8px; color: #fff; }
 .fc a:not(.so), .fc span.line { display: block; margin: 4px 0; color: #aab0d8; text-decoration: none; cursor: pointer; }
