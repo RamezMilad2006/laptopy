@@ -95,7 +95,7 @@ function drawMark(ctx, cx, cy, s, { dark = false } = {}) {
 // ---------------------------------------------------------------- screen content
 const SCREEN_W = W - 0.56;
 const SCREEN_H = LID_D - 0.85;
-const SCREEN_PX = 1024; // the screen is small on a phone; 1800 was four times the pixels for no visible gain
+const SCREEN_PX = 2048; // the screen is the largest surface in frame; 2048 is the highest the canvas source is drawn at
 const SCREEN_PY = Math.round(SCREEN_PX * (SCREEN_H / SCREEN_W));
 
 
@@ -302,7 +302,7 @@ function buildLaptop(renderer, storeName) {
   lid.add(glass);
 
   // a soft diagonal reflection that slowly drifts across the glass
-  const sheenCanvas = makeCanvas(256, 64);
+  const sheenCanvas = makeCanvas(512, 128);
   const shc = sheenCanvas.getContext('2d');
   const sh = shc.createLinearGradient(0, 0, 256, 0);
   sh.addColorStop(0, 'rgba(255,255,255,0)'); sh.addColorStop(0.5, 'rgba(255,255,255,0.9)'); sh.addColorStop(1, 'rgba(255,255,255,0)');
@@ -322,7 +322,7 @@ function buildLaptop(renderer, storeName) {
   lid.add(cam);
 
   // backlit logo on the lid's cover
-  const logoCanvas = makeCanvas(512, 512);
+  const logoCanvas = makeCanvas(1024, 1024);
   drawMark(logoCanvas.getContext('2d'), 256, 256, 500, { dark: true });
   const logoTex = canvasTexture(logoCanvas, renderer);
   track(logoTex);
@@ -338,7 +338,7 @@ function buildLaptop(renderer, storeName) {
   lid.add(spill);
 
   // soft contact shadow on the ground
-  const shadowCanvas = makeCanvas(256, 256);
+  const shadowCanvas = makeCanvas(512, 512); // the contact shadow is a baked texture, not a shadow map
   const sctx = shadowCanvas.getContext('2d');
   const sg = sctx.createRadialGradient(128, 128, 8, 128, 128, 126);
   sg.addColorStop(0, 'rgba(0,0,0,1)'); sg.addColorStop(0.5, 'rgba(0,0,0,0.5)'); sg.addColorStop(1, 'rgba(0,0,0,0)');
@@ -420,7 +420,12 @@ function bakedEnvironment() {
 // ---------------------------------------------------------------- scene, camera and loop
 export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion = false, time = null, onSlow = null, onSettled = null, onFirstFrame = null } = {}) {
   const frozenRender = time !== null && time !== ''; // a fixed moment is requested (screenshots, poster)
-  const renderer = new WebGLRenderer({ canvas, antialias: (window.devicePixelRatio || 1) < 2, alpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: frozenRender });
+  // MSAA is on at every resolution: it is the one lever that removes the stair-stepping on the lid's edges and the
+  // keyboard wells, and it costs no extra draw calls. ?aa=0 turns it off so the difference can be measured.
+  const qs = new URLSearchParams(location.search);
+  const aaParam = qs.get('aa');
+  const antialias = aaParam === null ? true : aaParam !== '0';
+  const renderer = new WebGLRenderer({ canvas, antialias, alpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: frozenRender });
   renderer.setClearColor(0x000000, 0);
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.92;
@@ -516,6 +521,8 @@ export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion
       `build ${buildMs.toFixed(0)} ms  draw call ${lastDrawMs.toFixed(0)} ms`,
       `first frame ${firstFrameMs.toFixed(0)} ms`,
       `dpr ${ratio}  canvas ${canvas.width}x${canvas.height}`,
+      `msaa ${antialias ? 'on' : 'off'}  cap ${dprCap}`,
+      `draws ${renderer.info.render.calls}  tris ${renderer.info.render.triangles}`,
     ].join('\n');
   }
 
@@ -574,7 +581,7 @@ export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion
     window.__mark?.('scene-resize');
     const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
     if (w < 2 || h < 2) return; // the canvas stepped aside after the intro: nothing to size or draw
-    const cap = dprCap; // 2 everywhere: his draw call was 3 ms at 328x256, so the headroom is real
+    const cap = dprCap; // native, uncapped up to 4; the brake below is the only thing that lowers it
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
@@ -585,7 +592,10 @@ export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion
   };
 
   let drawnOnce = false;
-  let dprCap = 3;
+  // rung 1: true native. The canvas renders at the device's own pixel ratio, uncapped up to 4 (?dpr=N pins it for
+  // the measurement, otherwise this is the real device ratio).
+  const dprParam = Number(qs.get('dpr')) || 0;
+  let dprCap = dprParam || 4;
   const frozen = time !== null && time !== '' && !Number.isNaN(Number(time)) ? Number(time) : reducedMotion ? T.idle + 2 : null;
   let running = false;
   let raf = 0;
@@ -633,11 +643,11 @@ export async function mountLaptop(canvas, { storeName = 'Laptopy', reducedMotion
       windowFrames = 0;
       // under ~18 fps the resolution comes down first; only a sustained crawl under 5 fps gives up
       // a phone that cannot hold ~38 fps at the current resolution drops back to 1x before anything else
-      slowWindows = average > 26 ? slowWindows + 1 : 0;
+      slowWindows = average > 45 ? slowWindows + 1 : 0; // ~22 fps: below that this device really cannot hold native
       // under one frame per second this device cannot draw the scene at all: the page gets the still picture
       // after a single window instead of stuttering for six seconds. Real hardware never comes close.
       const dead = drawn > 8 && average > 1200;
-      if (slowWindows === 1 && dprCap > 1) { dprCap = dprCap > 2 ? 2 : 1; window.__mark?.('dpr-demoted'); resize(); }
+      if (slowWindows === 1 && dprCap > 1) { dprCap = dprCap > 2 ? dprCap - 1 : 1; window.__mark?.('dpr-demoted'); resize(); } // one rung at a time: 4 -> 3 -> 2 -> 1
       if (dead) { cancelAnimationFrame(raf); onSlow?.(); }
     }
   };
