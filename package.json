@@ -2,7 +2,7 @@
   "name": "laptopy-store",
   "version": "1.0.0",
   "private": true,
-  "description": "Laptopy – laptop store website with Google sign-in, admin panel and AI advisor (Robin).",
+  "description": "Laptopy \u2013 laptop store website with Google sign-in, admin panel and AI advisor (Robin).",
   "type": "module",
   "main": "server.js",
   "engines": {
@@ -15,7 +15,8 @@
     "build:scene": "esbuild assets-src/laptop-scene/main.js --bundle --minify --format=esm --target=es2022 --outfile=public/vendor/laptop-scene.js --legal-comments=none",
     "build:seed": "node scripts/build-seed.mjs docs/laptopy_price_list.xlsx",
     "build:zip": "node scripts/build-zip.mjs",
-    "seed:photos": "node scripts/seed-photos.mjs"
+    "seed:photos": "node scripts/seed-photos.mjs",
+    "build:pwa": "node scripts/build-sw-manifest.mjs"
   },
   "license": "UNLICENSED",
   "dependencies": {

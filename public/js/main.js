@@ -2,7 +2,7 @@ import { api } from './api.js';
 import { devSignIn, googleSignIn, initAuth, signOut } from './auth.js';
 import { initChat } from './components/chat.js';
 import { initPwa } from './components/pwa.js';
-import { catalogueState, syncCatalogue, watchForeground } from './catalogue-cache.js';
+import { catalogueState, readSnapshot, syncCatalogue, watchForeground } from './catalogue-cache.js';
 import { mountPhotoPack } from './components/photo-pack.js';
 import { initFloatingActions } from './components/floating-actions.js';
 import { initImageWarm } from './components/image-warm.js';
@@ -55,7 +55,10 @@ function pageHTML() {
 function paintSynced() {
   const el = $('#synced');
   if (!el) return;
-  const { syncedAt, offline } = catalogueState();
+  // a cached price must never read as live: if the device is offline the line says so, even on a cold start where
+  // no sync attempt has failed yet
+  const { syncedAt, offline: syncFailed } = catalogueState();
+  const offline = syncFailed || navigator.onLine === false;
   if (!syncedAt) { el.hidden = true; return; }
   const time = new Date(syncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   el.hidden = false;
@@ -172,12 +175,21 @@ async function boot() {
   try {
     // the catalogue page does not depend on the config, so it is fetched alongside it instead of after it:
     // one round trip less before the first card can be drawn
-    const [config, me] = await Promise.all([api.config(), api.me(), loadCatalogue()]);
+    const [config, me, catalogue] = await Promise.all([api.config(), api.me(), loadCatalogue()]);
     state.config = config;
     state.user = me.user;
+    void catalogue;
   } catch (err) {
-    $('#page').innerHTML = `<main class="wrap"><h1>We could not load the store</h1><p class="mu">${esc(err.message)}</p><a class="btn primary" href="/">Try again</a></main>`;
-    return;
+    // offline: the store config comes from the stored snapshot and the catalogue from its own fallback, so the app
+    // still opens and browses. Only a first visit with no snapshot can end up here.
+    const snap = await readSnapshot();
+    if (!snap?.config) {
+      $('#page').innerHTML = `<main class="wrap"><h1>We could not load the store</h1><p class="mu">${esc(err.message)}</p><a class="btn primary" href="/">Try again</a></main>`;
+      return;
+    }
+    state.config = snap.config;
+    state.user = null;
+    try { await loadCatalogue(); } catch { /* an empty grid is better than a dead page */ }
   }
 
   const first = routeFromHash();

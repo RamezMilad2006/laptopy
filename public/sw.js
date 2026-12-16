@@ -10,7 +10,7 @@
  *   3. Static assets (css, js, vendor, assets) are served from the cache and refreshed in the background, so a load
  *      is instant and a deploy lands on the next open instead of sticking. Old caches are deleted on activate.
  */
-const VERSION = 'laptopy-v1';
+const VERSION = 'laptopy-v2';
 const STATIC_CACHE = `${VERSION}-static`;
 // the offline photo pack (public/js/components/photo-pack.js) and the phone-size variants it stores
 const PHOTO_CACHE = 'laptopy-photos';
@@ -18,15 +18,10 @@ const PHOTO_CACHE = 'laptopy-photos';
 // offline, and this is the one copy that makes that possible. It is refreshed on every successful navigation, so a
 // visitor online always gets the deployed page.
 const SHELL_CACHE = 'laptopy-shell';
-const PRECACHE = [
-  '/css/base.css',
-  '/css/layout.css',
-  '/css/components.css',
-  '/css/motion.css',
-  '/js/main.js',
-  '/assets/laptop-poster-closed.webp',
-  '/assets/icons/icon-192.png',
-];
+// The whole module graph comes from a generated list (npm run build:pwa): the app is ~20 ES modules, and a worker
+// that precaches only the entry module cannot boot offline.
+importScripts('/sw-manifest.js');
+const PRECACHE = Array.isArray(self.__PRECACHE) ? self.__PRECACHE : ['/', '/js/main.js'];
 
 const OFFLINE = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Laptopy</title>
@@ -38,6 +33,10 @@ p{color:#c6d3f0;font-weight:400;max-width:32ch;margin:10px auto 0}</style></head
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
+    // the app shell goes in at install time, not on the first navigation: an installed app must open offline even
+    // if the very first launch is offline
+    const shell = await caches.open(SHELL_CACHE);
+    await shell.add('/').catch(() => {});
     const cache = await caches.open(STATIC_CACHE);
     // one by one: a single missing file must not fail the whole install
     await Promise.all(PRECACHE.map((url) => cache.add(url).catch(() => {})));
@@ -54,7 +53,7 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
-const isStatic = (path) => /^\/(css|js|vendor|assets)\//.test(path);
+const isStatic = (path) => /^\/(css|js|vendor|assets|shared)\//.test(path) || path === '/sw-manifest.js' || path === '/manifest.webmanifest';
 
 async function staleWhileRevalidate(request) {
   const cache = await caches.open(STATIC_CACHE);

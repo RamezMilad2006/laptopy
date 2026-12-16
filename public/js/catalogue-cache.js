@@ -37,12 +37,12 @@ export async function readSnapshot() {
   } catch { return null; }
 }
 
-async function writeSnapshot(items, v) {
+async function writeSnapshot(items, v, config) {
   const cache = await cacheOpen();
   syncedAt = Date.now();
   version = v || '';
   if (!cache) return;
-  const body = JSON.stringify({ version, syncedAt, items });
+  const body = JSON.stringify({ version, syncedAt, items, config: config ?? null });
   await cache.put(KEY, new Response(body, { headers: { 'content-type': 'application/json' } }));
   document.dispatchEvent(new Event('catalogue-state'));
 }
@@ -64,11 +64,16 @@ export async function syncCatalogue({ onUpdate, force = false } = {}) {
     const remote = await fetchVersion();
     offline = false;
     if (remote && remote === version) return false;
-    const res = await fetch('/api/laptops', { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+    const [res, cfgRes] = await Promise.all([
+      fetch('/api/laptops', { cache: 'no-store', signal: AbortSignal.timeout(15000) }),
+      fetch('/api/config', { cache: 'no-store', signal: AbortSignal.timeout(15000) }).catch(() => null),
+    ]);
     if (!res.ok) throw new Error(`list ${res.status}`);
     const { laptops } = await res.json();
     if (!Array.isArray(laptops) || !laptops.length) return false;
-    await writeSnapshot(laptops, remote);
+    let config = null;
+    if (cfgRes?.ok) { try { config = await cfgRes.json(); } catch { config = null; } }
+    await writeSnapshot(laptops, remote, config);
     onUpdate?.(laptops);
     return true;
   } catch (err) {
@@ -116,13 +121,17 @@ export function localPage(items, filters = {}, limit = 24, offset = 0) {
   });
   if (filters.sort === 'asc') rows.sort((a, b) => a.price - b.price);
   if (filters.sort === 'desc') rows.sort((a, b) => b.price - a.price);
-  const facets = { brands: {}, ram: {}, storage: {}, cpu: {}, types: {} };
+  // same shape as the server's facets: { brand, type, ram, storage, cpu, total, priceMin, priceMax }
+  const facets = { brand: {}, type: {}, ram: {}, storage: {}, cpu: {}, total: rows.length, priceMin: 0, priceMax: 0 };
   for (const l of rows) {
-    if (l.brand) facets.brands[l.brand] = (facets.brands[l.brand] ?? 0) + 1;
+    if (l.brand) facets.brand[l.brand] = (facets.brand[l.brand] ?? 0) + 1;
     const r = num(l.ram); if (r != null) facets.ram[r] = (facets.ram[r] ?? 0) + 1;
-    const s = storageGb(l.storage); if (s != null) facets.storage[s] = (facets.storage[s] ?? 0) + 1;
+    const st = storageGb(l.storage); if (st != null) facets.storage[st] = (facets.storage[st] ?? 0) + 1;
     const v = vendor(l.cpu); if (v) facets.cpu[v] = (facets.cpu[v] ?? 0) + 1;
-    const t = l.type || 'Laptop'; facets.types[t] = (facets.types[t] ?? 0) + 1;
+    const t = l.type || 'Laptop'; facets.type[t] = (facets.type[t] ?? 0) + 1;
+    const price = Number(l.price) || 0;
+    if (price && (!facets.priceMin || price < facets.priceMin)) facets.priceMin = price;
+    if (price > facets.priceMax) facets.priceMax = price;
   }
   return { items: rows.slice(offset, offset + limit), total: rows.length, facets, limit, offset };
 }
