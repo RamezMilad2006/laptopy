@@ -225,6 +225,9 @@ async function boot() {
   renderHeader();
   $('#foot').innerHTML = footerHTML();
   renderPage({ animate: true });
+  // the OS splash hands over to this one; it leaves on the frame after the page is painted, never on a timer
+  const bootEl = document.getElementById('boot');
+  if (bootEl) requestAnimationFrame(() => requestAnimationFrame(() => { bootEl.classList.add('off'); setTimeout(() => bootEl.remove(), 420); }));
   initChat();
   initPwa();
   // The first frame of the 3D intro owns the main thread for a moment, so the first catalogue check is scheduled

@@ -43,7 +43,10 @@ img, svg { max-width: 100%; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .wrap { max-width: var(--maxw); margin: 0 auto; padding: 0 20px; }
 
-/* ---------- Background: one blurred logo, soft glows and a cursor spotlight ---------- */
+/* ---------- Background: one soft logo, two glow washes and a cursor spotlight ----------
+   Nothing in here is a live filter. A blurred disc is a radial gradient, and the logo ships pre-blurred at 2x, so
+   the compositor never re-blurs six device-megapixels of layer while the page is live (that cost showed up as a
+   choppy background on his phone). */
 .bgfx {
   position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
   background:
@@ -53,14 +56,15 @@ img, svg { max-width: 100%; }
 }
 .bgfx i {
   position: absolute; inset: -6%;
-  background: url('/assets/logo-bg.png') center 38% / min(760px, 80vw) no-repeat;
-  opacity: 0.1; filter: blur(7px);
+  background: url('/assets/logo-bg-blur.webp') center 38% / min(760px, 80vw) no-repeat;
+  opacity: 0.1;
 }
 .bgfx b {
   position: absolute; width: 520px; height: 520px; border-radius: 50%;
-  filter: blur(100px); background: #2f63e0; opacity: 0.26; top: -140px; right: -120px;
+  background: radial-gradient(circle closest-side, #2f63e0 0%, rgba(47, 99, 224, 0.92) 22%, rgba(47, 99, 224, 0) 78%);
+  opacity: 0.26; top: -140px; right: -120px;
 }
-.bgfx b.b2 { background: #1b3f9a; top: auto; right: auto; bottom: -160px; left: -120px; }
+.bgfx b.b2 { background: radial-gradient(circle closest-side, #1b3f9a 0%, rgba(27, 63, 154, 0.92) 22%, rgba(27, 63, 154, 0) 78%); top: auto; right: auto; bottom: -160px; left: -120px; }
 .glow {
   position: absolute; inset: 0;
   background: radial-gradient(520px circle at var(--mx, 60%) var(--my, 25%), #4f8cff22, transparent 60%);

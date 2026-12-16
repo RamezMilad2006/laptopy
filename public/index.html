@@ -26,12 +26,22 @@
   <!-- The hero picture is the first thing a visitor should see; it downloads with the HTML, not after the
        JavaScript has booted the page. -->
   <link rel="preload" href="/assets/laptop-poster-closed.webp" as="image" fetchpriority="high">
+  <!-- The handover from the OS splash: same background colour as the manifest, the same icon, so nothing jumps when
+       the installed app opens. Inline and before the stylesheets so it is painted on the very first frame. -->
+  <style>
+    #boot { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; background: #08101f; transition: opacity .35s ease; }
+    #boot img { display: block; width: 128px; height: 128px; border-radius: 26px; }
+    #boot.off { opacity: 0; pointer-events: none; }
+    @media (prefers-reduced-motion: reduce) { #boot { transition: none; } }
+  </style>
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/layout.css">
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/motion.css">
 </head>
 <body>
+  <div id="boot" aria-hidden="true"><img src="/assets/icons/icon-192.png" alt="" width="128" height="128" fetchpriority="high" decoding="async"></div>
+
   <div class="bgfx" aria-hidden="true"><i></i><b></b><b class="b2"></b><div class="glow"></div></div>
 
   <div id="top"></div>
