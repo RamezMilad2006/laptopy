@@ -107,8 +107,8 @@ export const PLAYBOOK = [
   {
     id: 'installments',
     test: /تقسيط|قسط|installment|installments|valU|فاليو/i,
-    ar: 'مفيش تقسيط عندنا. الدفع كاش أو تحويل بنكي، والدفع عند الاستلام متاح في القاهرة والجيزة حسب الاتفاق.',
-    en: 'We do not offer installments. Payment is cash or bank transfer, and cash on delivery is available in Cairo and Giza by arrangement.',
+    ar: 'مفيش تقسيط عندنا. الدفع كاش أو تحويل بنكي. التوصيل متاح لكل محافظات مصر: بتدفع عربون الأول والباقي عند الاستلام، أو تحويل بكامل المبلغ قبل التسليم. الدفع كاش عند الاستلام من الفرع بس.',
+    en: 'We do not offer installments. Payment is cash or bank transfer. Delivery is available anywhere in Egypt: a deposit first and the rest on delivery, or the full amount transferred before handover. Cash on delivery only when you collect from our branch.',
     pick: 'none',
   },
   {
@@ -142,8 +142,8 @@ export const PLAYBOOK = [
   {
     id: 'delivery',
     test: /توصيل|بتوصل|شحن|دليفري|delivery|shipping|استلام|أستلم/i,
-    ar: 'التوصيل بنتفق عليه على واتساب حسب منطقتك، وفيه كمان استلام من المحل في الهرم (الجيزة). ابعتلنا عنوانك على واتساب ونقولك التكلفة والميعاد.',
-    en: 'Delivery is arranged on WhatsApp depending on your area, and you can also pick the device up from our store in Giza. Send your address on WhatsApp for the cost and the time.',
+    ar: 'التوصيل متاح لكل محافظات مصر، والتكلفة والميعاد بنتفق عليهم على واتساب حسب العنوان. الدفع عند التوصيل: عربون الأول والباقي وقت الاستلام، أو تحويل بكامل المبلغ قبل التسليم. وتقدر كمان تستلم من الفرع في الهرم (الجيزة) وتدفع كاش في المحل.',
+    en: 'We deliver anywhere in Egypt; the cost and the time are agreed on WhatsApp by address. On delivery you pay a deposit first and the rest when it arrives, or transfer the full amount before handover. You can also collect from our store in Giza and pay cash there.',
     pick: 'none',
   },
   {

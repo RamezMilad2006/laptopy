@@ -272,6 +272,9 @@ summary { cursor: pointer; margin-bottom: 6px; color: var(--ac-2); font-weight: 
 .pill.cond { background: #dbeafe; color: #1e3a8a; border-color: transparent; }
 .pd-facts .pill { margin: 0; }
 .stock { margin: 4px 0 16px; font-size: 13.5px; color: #34d399; }
+/* How paying works, stated where the customer decides: two cases, no deposit figure */
+.paynote { margin: 0 0 14px; font-size: 13px; line-height: 1.65; color: #b9c4e2; }
+.paynote .ar { display: block; margin-top: 4px; font-size: 13px; line-height: 1.8; color: #97a5cb; }
 .stock.off { color: #fca5a5; }
 .buy { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
 .btn.big { padding: 12px 22px; }

@@ -73,6 +73,9 @@ function similarHTML(l) {
     <div class="grid">${others.map((x, i) => cardHTML(x, i, ctx)).join('')}</div></section>`;
 }
 
+/** How paying works, in the two cases the store actually runs, with no deposit figure. */
+export const payNoteHTML = () => `<p class="paynote">Delivery anywhere in Egypt: a deposit first, then the rest when it arrives, or transfer the full amount before we hand it over. Cash on delivery only when you collect from the branch.<span class="ar" dir="rtl" lang="ar">التوصيل لكل محافظات مصر: بتدفع عربون الأول والباقي عند الاستلام، أو تحويل بكامل المبلغ قبل التسليم. الدفع كاش عند الاستلام من الفرع بس.</span></p>`;
+
 export function productPage() {
   const l = currentLaptop();
   if (!l) return notFoundHTML();
@@ -90,6 +93,7 @@ export function productPage() {
         <div class="pd-price">${money(l.price, cur)}</div>
         <div class="pd-facts"><span class="pill cond">${esc(CONDITION)}</span><span class="pill">${esc(WARRANTY_SHORT)}</span></div>
         <p class="stock ${hidden ? 'off' : ''}">${hidden ? 'Hidden from customers (admin preview)' : 'In stock at our Giza store'}</p>
+        ${payNoteHTML()}
         <div class="buy">
           ${orderLinkHTML(l, 'btn wa big', 'Order on WhatsApp')}
           ${photosLinkHTML(l, 'btn big photos-btn', 'View photos')}
