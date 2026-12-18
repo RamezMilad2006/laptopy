@@ -14,6 +14,8 @@ let version = '';
 let syncedAt = 0;
 let offline = false;
 let lastCheck = 0;
+// the store details that are stored alongside the catalogue, so a change to them can be noticed on its own
+let snapshotConfig = null;
 
 export const catalogueState = () => ({ version, syncedAt, offline });
 
@@ -31,6 +33,7 @@ export async function readSnapshot() {
     if (!Array.isArray(snap.items) || !snap.items.length) return null;
     version = snap.version || '';
     syncedAt = snap.syncedAt || 0;
+    snapshotConfig = snap.config || null;
     // the UI paints the last-synced line from this state, and it may have painted before the snapshot was read
     document.dispatchEvent(new Event('catalogue-state'));
     return snap;
@@ -41,10 +44,27 @@ async function writeSnapshot(items, v, config) {
   const cache = await cacheOpen();
   syncedAt = Date.now();
   version = v || '';
+  snapshotConfig = config ?? null;
   if (!cache) return;
   const body = JSON.stringify({ version, syncedAt, items, config: config ?? null });
   await cache.put(KEY, new Response(body, { headers: { 'content-type': 'application/json' } }));
   document.dispatchEvent(new Event('catalogue-state'));
+}
+
+async function fetchConfig() {
+  const res = await fetch('/api/config', { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+  if (!res.ok) throw new Error(`config ${res.status}`);
+  return res.json();
+}
+
+/** Stores a new config over the catalogue rows already in the snapshot, without waiting for the catalogue to move. */
+async function writeConfigOnly(config) {
+  const cache = await cacheOpen();
+  const hit = cache ? await cache.match(KEY) : null;
+  const snap = hit ? await hit.json() : null;
+  if (!Array.isArray(snap?.items) || !snap.items.length) return false;
+  await writeSnapshot(snap.items, version, config);
+  return true;
 }
 
 async function fetchVersion() {
@@ -57,13 +77,24 @@ async function fetchVersion() {
  * Ask the server whether the catalogue moved. `onUpdate(items)` is called only when it really did, and only after
  * the new list is stored, so the caller can decide whether a re-render is safe.
  */
-export async function syncCatalogue({ onUpdate, force = false } = {}) {
+export async function syncCatalogue({ onUpdate, onConfigChange, force = false } = {}) {
   if (!force && Date.now() - lastCheck < 20000) return false;
   lastCheck = Date.now();
   try {
     const remote = await fetchVersion();
     offline = false;
-    if (remote && remote === version) return false;
+    if (remote && remote === version) {
+      // The catalogue did not move, but the store details might have: a changed phone number, address or opening
+      // hours is exactly what an installed app would otherwise keep painting from its offline copy for ever, because
+      // nothing else ever rewrites the snapshot. Compare the config on every check and store it when it differs.
+      try {
+        const cfg = await fetchConfig();
+        if (JSON.stringify(cfg?.store ?? null) !== JSON.stringify(snapshotConfig?.store ?? null)) {
+          if (await writeConfigOnly(cfg)) onConfigChange?.(cfg);
+        }
+      } catch { /* the version check already succeeded; a config hiccup must not mark the app offline */ }
+      return false;
+    }
     const [res, cfgRes] = await Promise.all([
       fetch('/api/laptops', { cache: 'no-store', signal: AbortSignal.timeout(15000) }),
       fetch('/api/config', { cache: 'no-store', signal: AbortSignal.timeout(15000) }).catch(() => null),
@@ -73,8 +104,12 @@ export async function syncCatalogue({ onUpdate, force = false } = {}) {
     if (!Array.isArray(laptops) || !laptops.length) return false;
     let config = null;
     if (cfgRes?.ok) { try { config = await cfgRes.json(); } catch { config = null; } }
+    const configMoved = JSON.stringify(config?.store ?? null) !== JSON.stringify(snapshotConfig?.store ?? null);
     await writeSnapshot(laptops, remote, config);
     onUpdate?.(laptops);
+    // a catalogue move carries the config with it; if the store details moved too, the header and footer have to be
+    // repainted even though the grid re-render alone would not touch them
+    if (configMoved && config) onConfigChange?.(config);
     return true;
   } catch (err) {
     offline = true;

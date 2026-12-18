@@ -76,6 +76,7 @@ function refreshCatalogue(force = false) {
   const y0 = window.scrollY;
   return syncCatalogue({
     force,
+    onConfigChange: applyStoreConfig,
     onUpdate: (items) => {
       paintSynced();
       if (Array.isArray(items) && items.length) {
@@ -108,6 +109,29 @@ function refreshCatalogue(force = false) {
       }
     },
   }).then(() => paintSynced());
+}
+
+/**
+ * A store detail changed while the app was open (phone number, address, hours). Paint it in place: the header, the
+ * footer, every tel: and wa.me link already in the document, and the shop page if that is what is showing. An open
+ * device page keeps its own content, so a photo pack or a scroll position is never disturbed by a phone number.
+ */
+function applyStoreConfig(cfg) {
+  if (!cfg?.store) return;
+  state.config = cfg;
+  renderHeader();
+  $('#foot').innerHTML = footerHTML();
+  const s = store();
+  for (const a of document.querySelectorAll('a[href^="tel:"]')) a.setAttribute('href', `tel:+${s.whatsapp}`);
+  for (const a of document.querySelectorAll('a[href*="wa.me/"]')) {
+    const href = a.getAttribute('href') || '';
+    a.setAttribute('href', href.replace(/wa\.me\/[^?]+/, `wa.me/${s.whatsapp}`));
+  }
+  if (state.tab === 'shop') {
+    const y = window.scrollY;
+    renderPage({ animate: false });
+    requestAnimationFrame(() => window.scrollTo(0, y));
+  }
 }
 
 /** Draws the current page. `animate` plays the entrance animation (only when the person navigates). */
