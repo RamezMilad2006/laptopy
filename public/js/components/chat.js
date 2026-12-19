@@ -107,7 +107,7 @@ function devicesHTML(devices) {
         <span class="rcard-pic">${laptopVisual(l)}</span>
         <span class="rcard-txt" dir="ltr"><b>${esc(name)}</b><span>${esc(specs)}</span><em>${money(l.price, cur)}</em></span>
       </a>
-      <span class="rcard-acts">${orderLinkHTML(l, 'btn rcard-wa', 'Order on WhatsApp')}${compareButtonHTML(l.id, 'btn rcard-cmp')}</span>
+      <span class="rcard-acts">${orderLinkHTML(l, 'btn wa rcard-wa', 'Order on WhatsApp')}${compareButtonHTML(l.id, 'btn rcard-cmp')}</span>
     </article>`;
   }).join('');
   return `<div class="rcards" aria-label="Devices in this answer">${cards}</div>`;
