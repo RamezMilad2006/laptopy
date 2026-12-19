@@ -4,6 +4,8 @@ import { ICONS, ROBOT } from '../icons.js';
 import { $, $$, esc, money, richText, waLink } from '../utils.js';
 import { state, store, visibleLaptops } from '../state.js';
 import { compareButtonHTML, orderLinkHTML } from './laptopCard.js';
+import { laptopVisual } from './laptopArt.js';
+import { modelName } from '/shared/model-name.js';
 
 const STORAGE_KEY = 'laptopy-robin';
 const ROBIN_TIP = 'أنا روبن وموجود هنا لمساعدتك';
@@ -53,7 +55,8 @@ function showTips() {
 
 function save() {
   try {
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(chat.messages.filter((m) => !m.pending).slice(-20)));
+    const keep = chat.messages.filter((m) => !m.pending).slice(-20).map(({ role, content, mode, devices }) => ({ role, content, mode, ...(devices ? { devices } : {}) }));
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(keep));
   } catch { /* storage unavailable (private mode): the chat still works */ }
 }
 
@@ -87,10 +90,33 @@ function suggestionsHTML(text) {
     .join('');
 }
 
+/**
+ * Device cards for one Robin answer. The list comes from the server (src/services/reply-devices.js), which matched
+ * the names in the answer against our own catalogue rows, so every card here is a real device with a real id.
+ * The image and the two buttons are the ones the rest of the site uses: Order on WhatsApp carries the store number
+ * and the compare button is the same toggle the grid uses, so a device can be pushed into the tray from the chat.
+ */
+function devicesHTML(devices) {
+  const cur = store().currency;
+  const cards = devices.map((l) => {
+    // memory and storage only: the CPU name is long enough to be cut off on a 390-wide chat card
+    const specs = [l.ram, l.storage].filter(Boolean).join(' · ');
+    const name = `${l.brand ? `${l.brand} ` : ''}${modelName(l)}`;
+    return `<article class="rcard">
+      <a class="rcard-main" href="#laptop/${encodeURIComponent(l.id)}" aria-label="${esc(name)}: full details">
+        <span class="rcard-pic">${laptopVisual(l)}</span>
+        <span class="rcard-txt" dir="ltr"><b>${esc(name)}</b><span>${esc(specs)}</span><em>${money(l.price, cur)}</em></span>
+      </a>
+      <span class="rcard-acts">${orderLinkHTML(l, 'btn rcard-wa', 'Order on WhatsApp')}${compareButtonHTML(l.id, 'btn rcard-cmp')}</span>
+    </article>`;
+  }).join('');
+  return `<div class="rcards" aria-label="Devices in this answer">${cards}</div>`;
+}
+
 function bubbleHTML(m, animate) {
   const mine = m.role === 'user';
   const body = m.content ? richText(m.content) : '<span class="dots" role="status" aria-label="Robin is typing"><i></i><i></i><i></i></span>';
-  const extra = mine || m.pending ? '' : suggestionsHTML(m.content);
+  const extra = mine || m.pending ? '' : (Array.isArray(m.devices) && m.devices.length ? devicesHTML(m.devices) : suggestionsHTML(m.content));
   const note = m.mode === 'local' && state.config.aiEnabled && !mine ? '<div class="note">Instant suggestions (the AI assistant is busy right now).</div>' : '';
   return `<div class="m ${mine ? 'u' : 'a'}${animate ? ' pp' : ''}" dir="auto"><div class="txt">${body}</div>${extra ? `<div class="mc">${extra}</div>` : ''}${note}</div>`;
 }
@@ -177,6 +203,7 @@ async function send(text) {
   try {
     const result = await streamChat(history, { onDelta: (delta) => typer.push(delta) });
     reply.mode = result.mode;
+    if (Array.isArray(result.devices) && result.devices.length) reply.devices = result.devices;
   } catch (err) {
     if (!typer.text) {
       // Robin answers from the server, so with no connection he says so calmly instead of spinning or erroring.

@@ -1,6 +1,7 @@
 import { logger } from '../utils/logger.js';
 import { comparePrompt, robinSystemPrompt } from '../prompts/robin.prompts.js';
 import { retrieveStock } from './stock-retrieval.js';
+import { devicesInReply } from './reply-devices.js';
 
 /**
  * Robin, the AI laptop advisor.
@@ -29,6 +30,12 @@ export class AdvisorService {
    */
   async streamChat({ messages, laptops, signal, onDelta }) {
     const history = trimToConversation(messages);
+    // the answer is kept whole so the cards can be matched from it; the customer still receives it streamed
+    let answer = '';
+    const emit = (text) => {
+      answer += text;
+      onDelta(text);
+    };
 
     if (this.provider) {
       const customer = [...history].reverse().find((m) => m.role === 'user')?.content ?? '';
@@ -44,14 +51,14 @@ export class AdvisorService {
           signal,
           onDelta: (text) => {
             started = true;
-            onDelta(text);
+            emit(text);
           },
         });
-        return { mode: 'ai' };
+        return { mode: 'ai', devices: devicesInReply(answer, shortlist, laptops) };
       } catch (err) {
-        if (signal?.aborted) return { mode: 'ai', truncated: true };
+        if (signal?.aborted) return { mode: 'ai', truncated: true, devices: devicesInReply(answer, shortlist, laptops) };
         logger.warn('AI provider failed:', err?.message ?? err);
-        if (started) return { mode: 'ai', truncated: true };
+        if (started) return { mode: 'ai', truncated: true, devices: devicesInReply(answer, shortlist, laptops) };
       }
     }
 
@@ -59,8 +66,9 @@ export class AdvisorService {
     // newest question decides what is being asked now: joining the turns and matching against all of them made
     // a two-turn chat answer the first question again.
     const turns = history.filter((m) => m.role === 'user').map((m) => m.content);
-    onDelta(this.local.reply(turns.join('\n'), laptops, { latest: turns.at(-1) ?? '' }));
-    return { mode: 'local' };
+    const text = this.local.reply(turns.join('\n'), laptops, { latest: turns.at(-1) ?? '' });
+    onDelta(text);
+    return { mode: 'local', devices: devicesInReply(text, laptops) };
   }
 
   /** @returns {{text: string, mode: 'ai'|'local'}} */
