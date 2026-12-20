@@ -10,7 +10,7 @@
  *   3. Static assets (css, js, vendor, assets) are served from the cache and refreshed in the background, so a load
  *      is instant and a deploy lands on the next open instead of sticking. Old caches are deleted on activate.
  */
-const VERSION = 'laptopy-v8';
+const VERSION = 'laptopy-v9';
 const STATIC_CACHE = `${VERSION}-static`;
 // the offline photo pack (public/js/components/photo-pack.js) and the phone-size variants it stores
 const PHOTO_CACHE = 'laptopy-photos';
