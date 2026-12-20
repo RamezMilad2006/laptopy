@@ -336,7 +336,7 @@ textarea { resize: vertical; min-height: 90px; }
 .typ { position: absolute; left: 10px; bottom: 10px; max-width: 46%; padding: 3px 10px; font-size: 11px; font-weight: 600; background: #f59e0b; color: #1b1300; border-radius: 99px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* On a phone the card is narrow enough that a longer category name and the condition pill met in the middle:
    the category sits above it there, and on one row again as soon as the card is wide enough. */
-@media (max-width: 560px) { .typ { bottom: 34px; max-width: 62%; } }
+@media (max-width: 560px) { .typ { bottom: 34px; max-width: 92%; } }
 .morebar { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 22px; }
 .variants { margin-top: 40px; }
 .variants h2 { margin-bottom: 12px; font-size: 22px; }
