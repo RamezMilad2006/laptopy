@@ -26,7 +26,10 @@ export function modelName(l) {
     s = s.replace(new RegExp(`\\s*(?<![\\w])${escapeRe(value)}(?![\\w])\\s*`, 'gi'), ' ');
     // the same value without its type suffix ("16GB DDR4 3200 MHz" -> "16GB", "512GB SSD" -> "512GB")
     const bare = value.split(/\s+/)[0];
-    if (bare && bare !== value && /\d/.test(bare)) s = s.replace(new RegExp(`\\s*(?<![\\w])${escapeRe(bare)}(?![\\w])\\s*`, 'gi'), ' ');
+    // The bare token is only stripped when it stands alone: "16GB DDR4" -> "16GB" is removed, but the "16" inside
+    // "Victus 16-d0000" is not, because that would leave "Victus -d0000" on the card. Hyphen and word characters
+    // both count as part of a token here, so a model series is never eaten by a screen size.
+    if (bare && bare !== value && /\d/.test(bare)) s = s.replace(new RegExp(`\\s*(?<![\\w-])${escapeRe(bare)}(?![\\w-])\\s*`, 'gi'), ' ');
   }
 
   s = s.replace(SPEC_WORDS, ' ');
@@ -37,7 +40,8 @@ export function modelName(l) {
   s = s.replace(/\b(nvidia|geforce|quadro|rtx|gtx|radeon(\s+pro)?|iris(\s+xe)?|uhd\s+graphics|graphics|max-?q)\b/gi, ' ');
   s = s.replace(/\b\d+\s*gb\b/gi, ' ');
   // GPU model numbers the family words leave behind: "AMD R7 M465", "AMD 560X", "930MX", "RTX 3050"
-  s = s.replace(/\b(R|RX|RTX|GTX|MX)\s?\d{3,4}\b/gi, ' ');
+  // a GPU model number, but never the tail of a model series: "16-r0000" must not lose its "r0000"
+  s = s.replace(/(?<![-\w])(R|RX|RTX|GTX|MX)\s?\d{3,4}\b/gi, ' ');
   s = s.replace(/\bR\d\s?M\s?\d{3,4}X?\b/gi, ' ');   // "R7 M465", "R7 M365X"
   s = s.replace(/\bM\d{3}X?\b/gi, ' ');              // a bare "M465"
   s = s.replace(/\b\d{3,4}\s?MX\b/gi, ' ');
