@@ -66,7 +66,7 @@ export function cardHTML(l, index, { cheapest, many }) {
   const kind = l.type && l.type !== 'Laptop' ? `<span class="typ">${esc(l.type)}</span>` : '';
   const details = DETAIL_ROWS.filter(([key]) => l[key]).map(([key, label]) => `<b>${label}</b><span>${esc(l[key])}</span>`).join('');
   return `<article class="card" style="--i:${index}">
-    <div class="pic">${laptopVisual(l)}<span class="br">${esc(l.brand)}</span>${kind}${tag}<span class="cond">${esc(CONDITION)}</span></div>
+    <div class="pic${kind && tag ? ' both' : ''}">${laptopVisual(l)}<span class="br">${esc(l.brand)}</span>${kind}${tag}<span class="cond">${esc(CONDITION)}</span></div>
     <h3 class="nm"><a class="card-link" href="#laptop/${encodeURIComponent(l.id)}" aria-label="${esc(l.brand)} ${esc(l.model)}: full details">${esc(modelName(l))}</a></h3>
     ${l.notes ? `<p class="mu">${esc(l.notes)}</p>` : '<p class="mu">&nbsp;</p>'}
     <div class="k4">${keySpecs(l).map(([k, label]) => `<div class="${k === 'screen' ? 'disp' : k === 'cpu' ? 'cpu' : ''}"><span>${label}</span>${specValue(l[k])}</div>`).join('')}</div>
