@@ -47,9 +47,13 @@ export function createLaptopsController({ laptops }) {
         return res.json({ version, count });
       }
       // repositories that cannot answer with one aggregate: hash the list itself, so a price or stock edit still
-      // moves the version. 918 rows of id/price/stock is about a millisecond.
+      // moves the version. The fields a customer reads are in it too, so a corrected model name, a spec or a photo
+      // reaches a visitor holding the offline snapshot instead of leaving them on the old text. 933 rows is ~1 ms.
       const items = await laptops.listPublic();
-      const text = items.map((l) => `${l.id}:${l.price}:${l.inStock === false ? 0 : 1}`).sort().join(',');
+      const text = items.map((l) => [
+        l.id, l.price, l.inStock === false ? 0 : 1, l.brand, l.model, l.cpu, l.gpu, l.ram, l.storage, l.screen,
+        l.notes, Array.isArray(l.images) ? l.images.join('|') : '',
+      ].join(':')).sort().join(',');
       let h = 0;
       for (let i = 0; i < text.length; i += 1) h = (h * 31 + text.charCodeAt(i)) | 0;
       return res.json({ version: `${items.length}-${(h >>> 0).toString(16)}`, count: items.length });

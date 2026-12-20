@@ -18,6 +18,19 @@ describe('laptops API', () => {
     assert.ok(!('createdAt' in res.json.laptops[0]));
   });
 
+  it('moves the version when a customer-visible field changes, not only the price', async () => {
+    const first = await s.request('/api/laptops/version');
+    const again = await s.request('/api/laptops/version');
+    assert.equal(first.status, 200);
+    assert.equal(first.json.version, again.json.version);
+    const before = first.json.version;
+    const patched = await s.request('/api/laptops/s1', { method: 'PATCH', body: { model: 'A corrected model name' }, cookie: admin });
+    assert.equal(patched.status, 200);
+    const after = await s.request('/api/laptops/version');
+    assert.notEqual(after.json.version, before, 'a model-name correction has to move the version, or a device holding the offline snapshot keeps the old text');
+    assert.equal(after.json.count, first.json.count);
+  });
+
   it('blocks anonymous visitors from every write', async () => {
     const create = await s.request('/api/laptops', { method: 'POST', body: validLaptop });
     const patch = await s.request('/api/laptops/s1', { method: 'PATCH', body: { price: 1 } });
