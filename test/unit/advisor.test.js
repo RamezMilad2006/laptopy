@@ -224,3 +224,38 @@ describe('chat endpoint', () => {
     await s.close();
   });
 });
+
+describe('a slow AI provider', () => {
+  const local = new LocalAdvisor({ currency: 'EGP' });
+  const messages = [{ role: 'user', content: 'gaming laptop under 40000' }];
+  const run = async (provider) => {
+    const service = new AdvisorService({
+      provider, local, storeName: 'Laptopy', currency: 'EGP',
+      firstTokenMs: 20, overallMs: 60,
+    });
+    let out = '';
+    const result = await service.streamChat({ messages, laptops: stock, onDelta: (t) => { out += t; } });
+    return { out, result };
+  };
+
+  it('falls back to the built-in advisor when no word arrives before the first-token limit', async () => {
+    // a thinking model that never writes: the request would otherwise run into the function's time limit
+    const silent = { streamText: ({ signal }) => new Promise((_, reject) => { signal?.addEventListener('abort', () => reject(new Error('aborted'))); }) };
+    const { out, result } = await run(silent);
+    assert.equal(result.mode, 'local');
+    assert.match(out, /TUF Gaming F15/);
+  });
+
+  it('keeps the answer already sent, marked truncated, when the model stops writing midway', async () => {
+    const halfway = {
+      async streamText({ onDelta, signal }) {
+        onDelta('The TUF Gaming F15 is');
+        await new Promise((_, reject) => { signal?.addEventListener('abort', () => reject(new Error('aborted'))); });
+      },
+    };
+    const { out, result } = await run(halfway);
+    assert.equal(result.mode, 'ai');
+    assert.equal(result.truncated, true);
+    assert.equal(out, 'The TUF Gaming F15 is', 'nothing is added after the cutoff');
+  });
+});

@@ -4,6 +4,12 @@ import { chatSchema, compareSchema } from '../validators/advisor.schema.js';
 
 const sse = (res, event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 
+/**
+ * While the model thinks it sends nothing, and a silent response reads as a dead request (a slow model once came
+ * back as an empty body after 30 s). An SSE comment keeps the connection alive and is ignored by the client's parser.
+ */
+const KEEPALIVE_MS = 10_000;
+
 export function createAdvisorController({ advisor, laptops }) {
   return {
     /**
@@ -21,9 +27,20 @@ export function createAdvisorController({ advisor, laptops }) {
         Connection: 'keep-alive',
         'X-Accel-Buffering': 'no',
       });
+      // The headers and the first bytes must be on the wire now: buffered until the first token, the answer looks
+      // like an empty 200 for as long as the model takes.
+      res.flushHeaders();
+      res.write(': open\n\n');
+      const keepAlive = setInterval(() => {
+        if (!res.writableEnded && !res.destroyed) res.write(': keep-alive\n\n');
+      }, KEEPALIVE_MS);
+      keepAlive.unref?.();
 
       const abort = new AbortController();
-      res.on('close', () => abort.abort());
+      res.on('close', () => {
+        clearInterval(keepAlive);
+        abort.abort();
+      });
 
       try {
         const result = await advisor.streamChat({
@@ -37,6 +54,7 @@ export function createAdvisorController({ advisor, laptops }) {
         logger.error('Chat failed:', err);
         sse(res, 'error', { message: 'Robin could not answer right now. Please try again.' });
       } finally {
+        clearInterval(keepAlive);
         res.end();
       }
     },

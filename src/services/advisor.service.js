@@ -4,6 +4,15 @@ import { retrieveStock } from './stock-retrieval.js';
 import { devicesInReply } from './reply-devices.js';
 
 /**
+ * The route's function is capped at 60 s (see vercel.json). Both limits stay under it, so a slow or silent model
+ * ends with the built-in advisor's answer instead of a stream the platform kills half way.
+ * FIRST_TOKEN: a thinking model that has not written a word by now will not answer in time - give up and fall back.
+ * OVERALL: the hard stop; an answer that is already arriving is closed as truncated.
+ */
+export const AI_FIRST_TOKEN_MS = 25_000;
+export const AI_OVERALL_MS = 50_000;
+
+/**
  * Robin, the AI laptop advisor.
  * Uses the AI provider when available and falls back to the rule-based
  * LocalAdvisor, so a customer always gets an answer.
@@ -13,11 +22,13 @@ export class AdvisorService {
    * @param provider  object with streamText()/complete(), or null when AI is not configured
    * @param local     LocalAdvisor
    */
-  constructor({ provider, local, storeName, currency }) {
+  constructor({ provider, local, storeName, currency, firstTokenMs = AI_FIRST_TOKEN_MS, overallMs = AI_OVERALL_MS }) {
     this.provider = provider;
     this.local = local;
     this.storeName = storeName;
     this.currency = currency;
+    this.firstTokenMs = firstTokenMs;
+    this.overallMs = overallMs;
   }
 
   get aiEnabled() {
@@ -44,21 +55,43 @@ export class AdvisorService {
       const system = robinSystemPrompt({ storeName: this.storeName, currency: this.currency, laptops: shortlist, catalogue: laptops, customer });
       logger.debug(`Robin prompt stock: ${shortlist.length}/${laptops.length} configurations (${reason}); ${system.length} chars`);
       let started = false;
+      // Set once we stop waiting for the provider: a late chunk must never be appended to an answer already sent.
+      let abandoned = false;
+      const stop = new AbortController();
+      const providerSignal = signal ? AbortSignal.any([signal, stop.signal]) : stop.signal;
+      const stopped = new Promise((_, reject) => {
+        stop.signal.addEventListener('abort', () => reject(stop.signal.reason ?? new Error('AI provider stopped')), { once: true });
+      });
+      stopped.catch(() => { /* the provider may finish first; the race handles whichever wins */ });
+      const firstToken = setTimeout(() => stop.abort(new Error(`no text in ${this.firstTokenMs} ms`)), this.firstTokenMs);
+      const overall = setTimeout(() => stop.abort(new Error(`still writing after ${this.overallMs} ms`)), this.overallMs);
       try {
-        await this.provider.streamText({
+        const call = this.provider.streamText({
           system,
           messages: history,
-          signal,
+          signal: providerSignal,
           onDelta: (text) => {
-            started = true;
+            if (abandoned) return;
+            if (!started) {
+              started = true;
+              clearTimeout(firstToken);
+            }
             emit(text);
           },
         });
+        call.catch(() => { /* the stop timer below may win the race first */ });
+        await Promise.race([call, stopped]);
         return { mode: 'ai', devices: devicesInReply(answer, shortlist, laptops) };
       } catch (err) {
+        abandoned = true;
+        // the customer closed the chat: nothing left to answer
         if (signal?.aborted) return { mode: 'ai', truncated: true, devices: devicesInReply(answer, shortlist, laptops) };
         logger.warn('AI provider failed:', err?.message ?? err);
         if (started) return { mode: 'ai', truncated: true, devices: devicesInReply(answer, shortlist, laptops) };
+      } finally {
+        clearTimeout(firstToken);
+        clearTimeout(overall);
+        if (!stop.signal.aborted) stop.abort(); // releases the provider connection
       }
     }
 

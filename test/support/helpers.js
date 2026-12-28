@@ -93,7 +93,8 @@ export async function startServer({ provider = null, env = {}, rateLimits = { mu
 export function parseSse(text) {
   return text
     .split('\n\n')
-    .filter(Boolean)
+    // comments (`: open`, `: keep-alive`) are the protocol's way of keeping the connection alive: no event, no data
+    .filter((block) => /^data: /m.test(block))
     .map((block) => {
       const event = /^event: (.+)$/m.exec(block)?.[1];
       const data = JSON.parse(/^data: (.+)$/m.exec(block)?.[1] ?? 'null');
