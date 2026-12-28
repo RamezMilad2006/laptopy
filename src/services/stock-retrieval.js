@@ -19,7 +19,9 @@ const GAMING_GPU = /rtx|gtx|radeon\s*rx|arc\s*a\d|\brx\s*\d/i;
 const USES = [
   {
     id: 'gaming',
-    test: /جيمنج|جيمنق|جيمز|العاب|ألعاب|لعب|gaming|gamer|game|fps|pubg|valorant|fifa/i,
+    // Egyptian customers write the borrowed word every way there is: جيمنج, جيمينج, جيمنق, جيمينق, جيمنغ, جيمينغ.
+    // The vowels inside it are optional and the last letter can be ج, ق or غ, so every spelling hits the same use.
+    test: /ج(?:ي)?م(?:ي)?ن(?:ج|ق|غ)|ج(?:ي)?م(?:ي)?ز|[اأ]لعاب|لعب|gaming|gamer|game|fps|pubg|valorant|fifa/i,
     want: (l) => GAMING_GPU.test(l.gpu ?? ''),
   },
   {
@@ -104,7 +106,15 @@ export function retrieveStock({ laptops, customer = '', limit = PROMPT_STOCK_LIM
   ].filter(Boolean);
   const budget = Boolean(range.min || range.max);
   if (asked.length && matches.length) {
-    add(onePerModel(matches).sort((a, b) => a.price - b.price), `matches the ${asked.join('/')}`, 12);
+    // A budget on its own says nothing about what the machines are, so the twelve cheapest would show the customer
+    // the bottom of the range as if it were the answer: "gaming up to 40,000" came back as 9,000 EGP office laptops.
+    // A price-only request gets a spread across the budget instead, which is also what the prompt then says it is.
+    const priceOnly = asked.length === 1 && asked[0] === 'price';
+    add(
+      priceOnly ? spread(matches, 12) : onePerModel(matches).sort((a, b) => a.price - b.price),
+      priceOnly ? 'a spread across the price' : `matches the ${asked.join('/')}`,
+      12,
+    );
   }
 
   // 3. the use they described (gaming, design, programming, study) decides the shortlist: only machines that

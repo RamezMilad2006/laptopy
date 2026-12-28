@@ -87,3 +87,58 @@ describe('stock retrieval', () => {
     assert.ok(prompt.length < full.length / 10, `shortlist prompt is much smaller: ${prompt.length} vs ${full.length}`);
   });
 });
+
+describe('the gaming word in every spelling', () => {
+  const variants = ['جيمنج', 'جيمينج', 'جيمنق', 'جيمينق', 'جيمنغ', 'جيمينغ'];
+  for (const word of variants) {
+    it(`reads "${word}" as a gaming question`, () => {
+      const { items, reason } = retrieveStock({ laptops: catalogue, customer: `عايز لاب ${word} بسعر 40000 جنيه` });
+      assert.match(reason, /fits "gaming"/);
+      assert.match(items[0].gpu, /rtx|gtx|radeon rx/i);
+    });
+  }
+
+  it('sends the real gaming stock for his exact question, not the cheapest office laptops', () => {
+    const { items, reason } = retrieveStock({ laptops: catalogue, customer: 'عايز لاب جيمينج بسعر 40000 جنيه' });
+    assert.match(reason, /fits "gaming"/);
+    assert.ok(items.every((l) => l.price <= 40000), 'nothing above the budget');
+    assert.ok(items.some((l) => l.price >= 33000 && /rtx|gtx/i.test(l.gpu)), 'a 33,000+ gaming machine is on the list');
+    assert.ok(items.slice(0, 2).every((l) => /rtx|gtx|radeon rx/i.test(l.gpu)), 'the picks at the top are gaming machines');
+  });
+});
+
+describe('a budget on its own', () => {
+  const big = Array.from({ length: 60 }, (_, i) => mk(`z${i}`, `Model ${i}`, 8000 + i * 500, '8GB', 'Integrated'));
+
+  it('spreads across the whole budget instead of taking the cheapest rows', () => {
+    const { items, reason } = retrieveStock({ laptops: big, customer: 'ميزانيتي 30000 جنيه' });
+    assert.match(reason, /spread across the price/);
+    const prices = items.map((l) => l.price);
+    assert.ok(Math.min(...prices) <= 10000, `includes the cheap end: ${Math.min(...prices)}`);
+    assert.ok(Math.max(...prices) >= 25000, `includes the top of the budget: ${Math.max(...prices)}`);
+  });
+
+  it('never tells the model that the spread is everything that matches', () => {
+    const customer = 'ميزانيتي 30000 جنيه';
+    const { items } = retrieveStock({ laptops: big, customer });
+    const prompt = robinSystemPrompt({ storeName: 'Laptopy', currency: 'EGP', laptops: items, catalogue: big, customer });
+    assert.match(prompt, /sit inside that budget/);
+    assert.match(prompt, /spread across the range/);
+    assert.match(prompt, /does not mean we do not have it/);
+    assert.doesNotMatch(prompt, /configuration\(s\) in our stock match it/);
+    assert.match(prompt, /never say the store does not have it/, 'the gaming rule no longer turns a missing card into an empty store');
+  });
+
+  it('still matches on a RAM request', () => {
+    const { items, reason } = retrieveStock({ laptops: catalogue, customer: 'عايز لابتوب 16 جيجا رام' });
+    assert.match(reason, /ram/);
+    // the filter is "16GB or more", so a 32GB machine belongs here too
+    assert.ok(items.every((l) => Number.parseInt(l.ram, 10) >= 16), `only 16GB or more: ${items.map((l) => l.ram).join(', ')}`);
+  });
+
+  it('still keeps a named device', () => {
+    const { items, reason } = retrieveStock({ laptops: catalogue, customer: 'عندكم ZBook 15 G5؟' });
+    assert.match(reason, /named model/);
+    assert.ok(items.some((l) => l.model === 'ZBook 15 G5'));
+  });
+});
