@@ -54,9 +54,11 @@ export class AdvisorService {
 
   /**
    * Streams Robin's answer through onDelta(text).
-   * @returns {{mode: 'ai'|'local', truncated?: boolean}}
+   * `debug` adds every model's own error to the result, for the `?debug=1` query flag on the chat route: without it a
+   * failed chain only shows up as the built-in advisor's answer, and the reason stays in the server log.
+   * @returns {{mode: 'ai'|'local', truncated?: boolean, attempts?: object[]}}
    */
-  async streamChat({ messages, laptops, signal, onDelta }) {
+  async streamChat({ messages, laptops, signal, onDelta, debug = false }) {
     const history = trimToConversation(messages);
     // the answer is kept whole so the cards can be matched from it; the customer still receives it streamed
     let answer = '';
@@ -64,11 +66,15 @@ export class AdvisorService {
       answer += text;
       onDelta(text);
     };
+    // Only ever filled for the debug flag: the customer never sees why the AI was skipped.
+    const detail = debug ? { attempts: [] } : null;
+    const withDetail = (result) => (detail ? { ...result, ...detail } : result);
+
     if (this.provider) {
       const customer = [...history].reverse().find((m) => m.role === 'user')?.content ?? '';
       // only the configurations this question needs go into the prompt, not all 918
       const { items: shortlist, reason } = retrieveStock({ laptops, customer });
-      const truncated = () => ({ mode: 'ai', truncated: true, devices: devicesInReply(answer, shortlist) });
+      const truncated = () => withDetail({ mode: 'ai', truncated: true, devices: devicesInReply(answer, shortlist) });
       const system = robinSystemPrompt({ storeName: this.storeName, currency: this.currency, laptops: shortlist, catalogue: laptops, customer });
       logger.debug(`Robin prompt stock: ${shortlist.length}/${laptops.length} configurations (${reason}); ${system.length} chars`);
       let started = false;
@@ -120,11 +126,12 @@ export class AdvisorService {
           const limit = i === 0 ? this.firstTokenMs : this.fallbackFirstTokenMs;
           try {
             await attempt(models[i], limit);
-            return { mode: 'ai', devices: devicesInReply(answer, shortlist, laptops) };
+            return withDetail({ mode: 'ai', devices: devicesInReply(answer, shortlist, laptops) });
           } catch (err) {
             // the customer closed the chat: nothing left to answer
             if (signal?.aborted) return truncated();
             logger.warn(`AI model ${models[i]} failed:`, err?.message ?? err);
+            if (detail) detail.attempts.push({ model: models[i], status: err?.status ?? null, message: String(err?.message ?? err).slice(0, 300) });
             if (started) return truncated();
             const left = remaining();
             const next = models[i + 1];
@@ -145,7 +152,7 @@ export class AdvisorService {
     const turns = history.filter((m) => m.role === 'user').map((m) => m.content);
     const text = this.local.reply(turns.join('\n'), laptops, { latest: turns.at(-1) ?? '' });
     onDelta(text);
-    return { mode: 'local', devices: devicesInReply(text, laptops) };
+    return withDetail({ mode: 'local', devices: devicesInReply(text, laptops) });
   }
 
   /** @returns {{text: string, mode: 'ai'|'local'}} */
