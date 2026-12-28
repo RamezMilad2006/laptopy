@@ -6,11 +6,12 @@ import { devicesInReply } from './reply-devices.js';
 /**
  * The route's function is capped at 60 s (see vercel.json). Both limits stay under it, so a slow or silent model
  * ends with the built-in advisor's answer instead of a stream the platform kills half way.
- * FIRST_TOKEN: a thinking model that has not written a word by now will not answer in time - give up and fall back.
+ * FIRST_TOKEN: a thinking model can sit quiet for a long time before its first word - 45 s is still inside the cap,
+ * and a model that says nothing by then is not going to answer usefully.
  * OVERALL: the hard stop; an answer that is already arriving is closed as truncated.
  */
-export const AI_FIRST_TOKEN_MS = 25_000;
-export const AI_OVERALL_MS = 50_000;
+export const AI_FIRST_TOKEN_MS = 45_000;
+export const AI_OVERALL_MS = 55_000;
 
 /**
  * Robin, the AI laptop advisor.
