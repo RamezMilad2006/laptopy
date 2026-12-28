@@ -14,6 +14,19 @@ export const AI_FIRST_TOKEN_MS = 45_000;
 export const AI_OVERALL_MS = 55_000;
 
 /**
+ * A free tier answers 503 ("model is experiencing high demand") and 429 (rate limited) on busy minutes, and the
+ * next attempt a moment later usually works. Two retries, a short backoff, and never a retry that cannot finish
+ * inside the overall limit: the customer gets an AI answer when Google has capacity, the built-in advisor when it
+ * does not. A 400 or 401 is not transient - a retry would only spend the visitor's time.
+ */
+export const AI_RETRY_STATUSES = new Set([429, 503]);
+export const AI_MAX_RETRIES = 2;
+export const AI_RETRY_DELAY_MS = 700;
+export const AI_RETRY_MIN_BUDGET_MS = 15_000;
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
  * Robin, the AI laptop advisor.
  * Uses the AI provider when available and falls back to the rule-based
  * LocalAdvisor, so a customer always gets an answer.
@@ -23,13 +36,20 @@ export class AdvisorService {
    * @param provider  object with streamText()/complete(), or null when AI is not configured
    * @param local     LocalAdvisor
    */
-  constructor({ provider, local, storeName, currency, firstTokenMs = AI_FIRST_TOKEN_MS, overallMs = AI_OVERALL_MS }) {
+  constructor({
+    provider, local, storeName, currency,
+    firstTokenMs = AI_FIRST_TOKEN_MS, overallMs = AI_OVERALL_MS,
+    retryDelayMs = AI_RETRY_DELAY_MS, retryMinBudgetMs = AI_RETRY_MIN_BUDGET_MS, maxRetries = AI_MAX_RETRIES,
+  }) {
     this.provider = provider;
     this.local = local;
     this.storeName = storeName;
     this.currency = currency;
     this.firstTokenMs = firstTokenMs;
     this.overallMs = overallMs;
+    this.retryDelayMs = retryDelayMs;
+    this.retryMinBudgetMs = retryMinBudgetMs;
+    this.maxRetries = maxRetries;
   }
 
   get aiEnabled() {
@@ -53,25 +73,33 @@ export class AdvisorService {
     // Only ever filled for the debug flag: the customer never sees why the AI was skipped.
     const detail = debug ? { model: this.provider?.model ?? null } : null;
     const withDetail = (result) => (detail && detail.providerError ? { ...result, ...detail } : result);
-
     if (this.provider) {
       const customer = [...history].reverse().find((m) => m.role === 'user')?.content ?? '';
       // only the configurations this question needs go into the prompt, not all 918
       const { items: shortlist, reason } = retrieveStock({ laptops, customer });
+      const truncated = () => withDetail({ mode: 'ai', truncated: true, devices: devicesInReply(answer, shortlist) });
       const system = robinSystemPrompt({ storeName: this.storeName, currency: this.currency, laptops: shortlist, catalogue: laptops, customer });
       logger.debug(`Robin prompt stock: ${shortlist.length}/${laptops.length} configurations (${reason}); ${system.length} chars`);
       let started = false;
       // Set once we stop waiting for the provider: a late chunk must never be appended to an answer already sent.
       let abandoned = false;
-      const stop = new AbortController();
-      const providerSignal = signal ? AbortSignal.any([signal, stop.signal]) : stop.signal;
-      const stopped = new Promise((_, reject) => {
-        stop.signal.addEventListener('abort', () => reject(stop.signal.reason ?? new Error('AI provider stopped')), { once: true });
-      });
-      stopped.catch(() => { /* the provider may finish first; the race handles whichever wins */ });
-      const firstToken = setTimeout(() => stop.abort(new Error(`no text in ${this.firstTokenMs} ms`)), this.firstTokenMs);
-      const overall = setTimeout(() => stop.abort(new Error(`still writing after ${this.overallMs} ms`)), this.overallMs);
-      try {
+      const startedAt = Date.now();
+      const remaining = () => this.overallMs - (Date.now() - startedAt);
+      // The hard stop for the whole conversation, retries included: the route's function has 60 s.
+      const overall = new AbortController();
+      const overallTimer = setTimeout(() => overall.abort(new Error(`still writing after ${this.overallMs} ms`)), this.overallMs);
+
+      /** One attempt: its own first-token limit, its own stop, and the overall stop on top of both. */
+      const attempt = async (budget) => {
+        const stop = new AbortController();
+        const signals = [stop.signal, overall.signal, signal].filter(Boolean);
+        const providerSignal = signals.length === 1 ? signals[0] : AbortSignal.any(signals);
+        const stopped = new Promise((_, reject) => {
+          for (const s of signals) s.addEventListener('abort', () => reject(s.reason ?? new Error('AI provider stopped')), { once: true });
+        });
+        stopped.catch(() => { /* the provider may finish first; the race handles whichever wins */ });
+        const firstTokenMs = Math.min(this.firstTokenMs, Math.max(budget, 1));
+        const firstToken = setTimeout(() => stop.abort(new Error(`no text in ${firstTokenMs} ms`)), firstTokenMs);
         const call = this.provider.streamText({
           system,
           messages: history,
@@ -85,20 +113,39 @@ export class AdvisorService {
             emit(text);
           },
         });
-        call.catch(() => { /* the stop timer below may win the race first */ });
-        await Promise.race([call, stopped]);
-        return withDetail({ mode: 'ai', devices: devicesInReply(answer, shortlist, laptops) });
-      } catch (err) {
-        abandoned = true;
-        if (detail) detail.providerError = { message: err?.message ?? String(err), status: err?.status ?? null, name: err?.name ?? null };
-        // the customer closed the chat: nothing left to answer
-        if (signal?.aborted) return withDetail({ mode: 'ai', truncated: true, devices: devicesInReply(answer, shortlist, laptops) });
-        logger.warn('AI provider failed:', err?.message ?? err);
-        if (started) return withDetail({ mode: 'ai', truncated: true, devices: devicesInReply(answer, shortlist, laptops) });
+        call.catch(() => { /* a stop below may win the race first */ });
+        try {
+          await Promise.race([call, stopped]);
+        } finally {
+          clearTimeout(firstToken);
+          if (!stop.signal.aborted) stop.abort(); // releases this attempt's connection
+        }
+      };
+
+      try {
+        for (let tries = 1; ; tries += 1) {
+          try {
+            await attempt(remaining());
+            return withDetail({ mode: 'ai', devices: devicesInReply(answer, shortlist, laptops) });
+          } catch (err) {
+            if (detail) detail.providerError = { message: err?.message ?? String(err), status: err?.status ?? null, name: err?.name ?? null };
+            // the customer closed the chat: nothing left to answer
+            if (signal?.aborted) return truncated();
+            logger.warn('AI provider failed:', err?.message ?? err);
+            if (started) return truncated();
+            const retryable = AI_RETRY_STATUSES.has(err?.status);
+            const left = remaining();
+            if (!retryable || tries > this.maxRetries || left < this.retryMinBudgetMs) break;
+            const wait = Math.min(this.retryDelayMs * tries, Math.max(left - this.retryMinBudgetMs, 0));
+            logger.warn(`AI provider ${err.status}: retry ${tries}/${this.maxRetries} in ${wait} ms (${Math.round(left)} ms left)`);
+            await sleep(wait);
+            if (signal?.aborted) return truncated();
+          }
+        }
       } finally {
-        clearTimeout(firstToken);
-        clearTimeout(overall);
-        if (!stop.signal.aborted) stop.abort(); // releases the provider connection
+        abandoned = true;
+        clearTimeout(overallTimer);
+        if (!overall.signal.aborted) overall.abort(); // releases the provider connection
       }
     }
 
