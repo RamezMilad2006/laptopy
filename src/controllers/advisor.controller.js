@@ -20,9 +20,6 @@ export function createAdvisorController({ advisor, laptops }) {
      */
     async chat(req, res) {
       const { messages } = chatSchema.parse(req.body);
-      // Temporary diagnostic: ?debug=1 adds the provider's own error to the done event. A visitor who does not pass
-      // the flag sees exactly what they saw before.
-      const debug = req.query?.debug === '1';
 
       res.writeHead(200, {
         'Content-Type': 'text/event-stream; charset=utf-8',
@@ -50,7 +47,6 @@ export function createAdvisorController({ advisor, laptops }) {
           messages,
           laptops: await laptops.listPublic(),
           signal: abort.signal,
-          debug,
           onDelta: (text) => sse(res, 'delta', { text }),
         });
         sse(res, 'done', result);
