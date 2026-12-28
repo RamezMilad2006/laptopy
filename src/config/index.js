@@ -89,7 +89,9 @@ export function loadConfig(env = process.env) {
     aiBaseUrl: e.AI_BASE_URL ?? null,
     aiApiKey: e.AI_API_KEY ?? null,
     aiModel: e.AI_MODEL ?? null,
-    aiFallbackModels: (e.AI_FALLBACK_MODELS ?? 'gemini-helium,gemini-4-neon').split(',').map((s) => s.trim()).filter(Boolean),
+    // gemini-helium and gemini-3.5-flash-lite are free of charge on the free tier; gemini-4-neon is not, so it
+    // answers 400 for a free-tier key and would end the chain without an answer.
+    aiFallbackModels: (e.AI_FALLBACK_MODELS ?? 'gemini-helium,gemini-3.5-flash-lite').split(',').map((s) => s.trim()).filter(Boolean),
     aiReasoningEffort: e.AI_REASONING_EFFORT ?? null, // low | medium | high; low keeps a free-tier answer fast
     allowedOrigins: e.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean),
     trustProxy: e.TRUST_PROXY,
