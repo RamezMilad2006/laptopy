@@ -38,9 +38,11 @@ export class AdvisorService {
 
   /**
    * Streams Robin's answer through onDelta(text).
-   * @returns {{mode: 'ai'|'local', truncated?: boolean}}
+   * `debug` adds the provider's own error to the result, for the `?debug=1` query flag on the chat route: without
+   * it a failed provider call only shows up as the built-in advisor's answer, and the reason stays in the server log.
+   * @returns {{mode: 'ai'|'local', truncated?: boolean, providerError?: object, model?: string|null}}
    */
-  async streamChat({ messages, laptops, signal, onDelta }) {
+  async streamChat({ messages, laptops, signal, onDelta, debug = false }) {
     const history = trimToConversation(messages);
     // the answer is kept whole so the cards can be matched from it; the customer still receives it streamed
     let answer = '';
@@ -48,6 +50,9 @@ export class AdvisorService {
       answer += text;
       onDelta(text);
     };
+    // Only ever filled for the debug flag: the customer never sees why the AI was skipped.
+    const detail = debug ? { model: this.provider?.model ?? null } : null;
+    const withDetail = (result) => (detail && detail.providerError ? { ...result, ...detail } : result);
 
     if (this.provider) {
       const customer = [...history].reverse().find((m) => m.role === 'user')?.content ?? '';
@@ -82,13 +87,14 @@ export class AdvisorService {
         });
         call.catch(() => { /* the stop timer below may win the race first */ });
         await Promise.race([call, stopped]);
-        return { mode: 'ai', devices: devicesInReply(answer, shortlist, laptops) };
+        return withDetail({ mode: 'ai', devices: devicesInReply(answer, shortlist, laptops) });
       } catch (err) {
         abandoned = true;
+        if (detail) detail.providerError = { message: err?.message ?? String(err), status: err?.status ?? null, name: err?.name ?? null };
         // the customer closed the chat: nothing left to answer
-        if (signal?.aborted) return { mode: 'ai', truncated: true, devices: devicesInReply(answer, shortlist, laptops) };
+        if (signal?.aborted) return withDetail({ mode: 'ai', truncated: true, devices: devicesInReply(answer, shortlist, laptops) });
         logger.warn('AI provider failed:', err?.message ?? err);
-        if (started) return { mode: 'ai', truncated: true, devices: devicesInReply(answer, shortlist, laptops) };
+        if (started) return withDetail({ mode: 'ai', truncated: true, devices: devicesInReply(answer, shortlist, laptops) });
       } finally {
         clearTimeout(firstToken);
         clearTimeout(overall);
@@ -102,7 +108,7 @@ export class AdvisorService {
     const turns = history.filter((m) => m.role === 'user').map((m) => m.content);
     const text = this.local.reply(turns.join('\n'), laptops, { latest: turns.at(-1) ?? '' });
     onDelta(text);
-    return { mode: 'local', devices: devicesInReply(text, laptops) };
+    return withDetail({ mode: 'local', devices: devicesInReply(text, laptops) });
   }
 
   /** @returns {{text: string, mode: 'ai'|'local'}} */
