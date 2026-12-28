@@ -23,23 +23,30 @@ export class OpenAiCompatProvider {
   #model;
   #fetch;
   #reasoningEffort;
+  #fallbacks;
 
-  constructor({ baseUrl, apiKey, model, reasoningEffort = null, fetchImpl = fetch }) {
+  constructor({ baseUrl, apiKey, model, fallbacks = [], reasoningEffort = null, fetchImpl = fetch }) {
     this.#baseUrl = String(baseUrl).replace(/\/+$/, '');
     this.#apiKey = apiKey;
     this.#model = model;
     this.#reasoningEffort = reasoningEffort;
     this.#fetch = fetchImpl;
+    this.#fallbacks = fallbacks;
   }
 
   get model() {
     return this.#model;
   }
 
-  #body({ system, messages, maxTokens, stream }) {
+  /** The models to try, in order: AI_MODEL first, then the fallbacks. A busy model hands over to the next one. */
+  get models() {
+    return [this.#model, ...this.#fallbacks.filter((m) => m && m !== this.#model)];
+  }
+
+  #body({ system, messages, maxTokens, stream, model }) {
     const all = system ? [{ role: 'system', content: system }, ...messages] : messages;
     return JSON.stringify({
-      model: this.#model,
+      model: model ?? this.#model,
       messages: all,
       max_tokens: maxTokens,
       temperature: 0.3,
@@ -95,8 +102,8 @@ export class OpenAiCompatProvider {
    * The advisor calls streamText, so this must exist or every reply silently falls back to the
    * rule-based advisor while the provider looks healthy.
    */
-  async streamText({ system, messages, maxTokens = DEFAULT_MAX_TOKENS, signal, onDelta }) {
-    const res = await this.#call(this.#body({ system, messages, maxTokens, stream: true }), signal);
+  async streamText({ system, messages, maxTokens = DEFAULT_MAX_TOKENS, signal, onDelta, model }) {
+    const res = await this.#call(this.#body({ system, messages, maxTokens, stream: true, model }), signal);
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
@@ -123,8 +130,8 @@ export class OpenAiCompatProvider {
   }
 
   /** Non-streaming answer, where the caller needs the whole text. */
-  async complete({ system, messages, maxTokens = DEFAULT_MAX_TOKENS, signal }) {
-    const res = await this.#call(this.#body({ system, messages, maxTokens, stream: false }), signal);
+  async complete({ system, messages, maxTokens = DEFAULT_MAX_TOKENS, signal, model }) {
+    const res = await this.#call(this.#body({ system, messages, maxTokens, stream: false, model }), signal);
     const json = await res.json();
     return json.choices?.[0]?.message?.content ?? '';
   }
@@ -140,5 +147,8 @@ export function createOpenAiCompatProvider(config, fetchImpl = fetch) {
   // Gemini 3/4 cannot turn thinking off; "low" keeps a shop answer inside a free-tier budget.
   const reasoningEffort = config.aiReasoningEffort ?? (/^gemini/i.test(config.aiModel) ? 'low' : null);
   logger.info(`Robin AI: ${config.aiModel} via ${config.aiBaseUrl}${reasoningEffort ? ` (reasoning ${reasoningEffort})` : ''}`);
-  return new OpenAiCompatProvider({ baseUrl: config.aiBaseUrl, apiKey: config.aiApiKey, model: config.aiModel, reasoningEffort, fetchImpl });
+  return new OpenAiCompatProvider({
+    baseUrl: config.aiBaseUrl, apiKey: config.aiApiKey, model: config.aiModel,
+    fallbacks: config.aiFallbackModels ?? [], reasoningEffort, fetchImpl,
+  });
 }

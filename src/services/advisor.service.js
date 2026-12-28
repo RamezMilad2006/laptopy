@@ -10,21 +10,18 @@ import { devicesInReply } from './reply-devices.js';
  * and a model that says nothing by then is not going to answer usefully.
  * OVERALL: the hard stop; an answer that is already arriving is closed as truncated.
  */
-export const AI_FIRST_TOKEN_MS = 45_000;
+export const AI_FIRST_TOKEN_MS = 15_000;
+export const AI_FALLBACK_FIRST_TOKEN_MS = 12_000;
 export const AI_OVERALL_MS = 55_000;
 
 /**
- * A free tier answers 503 ("model is experiencing high demand") and 429 (rate limited) on busy minutes, and the
- * next attempt a moment later usually works. Two retries, a short backoff, and never a retry that cannot finish
- * inside the overall limit: the customer gets an AI answer when Google has capacity, the built-in advisor when it
- * does not. A 400 or 401 is not transient - a retry would only spend the visitor's time.
+ * A free tier answers 503 ("model is experiencing high demand") and 429 (rate limited) on busy minutes. Waiting for
+ * the same model is what made the chat sit for 45 s, so a busy model hands over to the next one in the chain
+ * immediately (AI_MODEL, then AI_FALLBACK_MODELS). A 400 or 401 is not busy - it means stop and answer from the
+ * built-in advisor rather than spend the visitor's time on the rest of the chain.
  */
-export const AI_RETRY_STATUSES = new Set([429, 503]);
-export const AI_MAX_RETRIES = 2;
-export const AI_RETRY_DELAY_MS = 700;
-export const AI_RETRY_MIN_BUDGET_MS = 15_000;
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+export const AI_NEXT_MODEL_STATUSES = new Set([429, 503]);
+export const AI_MIN_MODEL_BUDGET_MS = 8_000;
 
 /**
  * Robin, the AI laptop advisor.
@@ -39,7 +36,7 @@ export class AdvisorService {
   constructor({
     provider, local, storeName, currency,
     firstTokenMs = AI_FIRST_TOKEN_MS, overallMs = AI_OVERALL_MS,
-    retryDelayMs = AI_RETRY_DELAY_MS, retryMinBudgetMs = AI_RETRY_MIN_BUDGET_MS, maxRetries = AI_MAX_RETRIES,
+    fallbackFirstTokenMs = AI_FALLBACK_FIRST_TOKEN_MS, minModelBudgetMs = AI_MIN_MODEL_BUDGET_MS,
   }) {
     this.provider = provider;
     this.local = local;
@@ -47,9 +44,8 @@ export class AdvisorService {
     this.currency = currency;
     this.firstTokenMs = firstTokenMs;
     this.overallMs = overallMs;
-    this.retryDelayMs = retryDelayMs;
-    this.retryMinBudgetMs = retryMinBudgetMs;
-    this.maxRetries = maxRetries;
+    this.fallbackFirstTokenMs = fallbackFirstTokenMs;
+    this.minModelBudgetMs = minModelBudgetMs;
   }
 
   get aiEnabled() {
@@ -80,12 +76,13 @@ export class AdvisorService {
       let abandoned = false;
       const startedAt = Date.now();
       const remaining = () => this.overallMs - (Date.now() - startedAt);
-      // The hard stop for the whole conversation, retries included: the route's function has 60 s.
+      const models = this.provider.models ?? [this.provider.model ?? null];
+      // The hard stop for the whole chain: the route's function has 60 s.
       const overall = new AbortController();
       const overallTimer = setTimeout(() => overall.abort(new Error(`still writing after ${this.overallMs} ms`)), this.overallMs);
 
-      /** One attempt: its own first-token limit, its own stop, and the overall stop on top of both. */
-      const attempt = async (budget) => {
+      /** One attempt on one model: its own first-token limit, its own stop, and the overall stop on top of both. */
+      const attempt = async (model, limitMs) => {
         const stop = new AbortController();
         const signals = [stop.signal, overall.signal, signal].filter(Boolean);
         const providerSignal = signals.length === 1 ? signals[0] : AbortSignal.any(signals);
@@ -93,9 +90,10 @@ export class AdvisorService {
           for (const s of signals) s.addEventListener('abort', () => reject(s.reason ?? new Error('AI provider stopped')), { once: true });
         });
         stopped.catch(() => { /* the provider may finish first; the race handles whichever wins */ });
-        const firstTokenMs = Math.min(this.firstTokenMs, Math.max(budget, 1));
+        const firstTokenMs = Math.min(limitMs, Math.max(remaining(), 1));
         const firstToken = setTimeout(() => stop.abort(new Error(`no text in ${firstTokenMs} ms`)), firstTokenMs);
         const call = this.provider.streamText({
+          model,
           system,
           messages: history,
           signal: providerSignal,
@@ -118,22 +116,20 @@ export class AdvisorService {
       };
 
       try {
-        for (let tries = 1; ; tries += 1) {
+        for (let i = 0; i < models.length; i += 1) {
+          const limit = i === 0 ? this.firstTokenMs : this.fallbackFirstTokenMs;
           try {
-            await attempt(remaining());
+            await attempt(models[i], limit);
             return { mode: 'ai', devices: devicesInReply(answer, shortlist, laptops) };
           } catch (err) {
             // the customer closed the chat: nothing left to answer
             if (signal?.aborted) return truncated();
-            logger.warn('AI provider failed:', err?.message ?? err);
+            logger.warn(`AI model ${models[i]} failed:`, err?.message ?? err);
             if (started) return truncated();
-            const retryable = AI_RETRY_STATUSES.has(err?.status);
             const left = remaining();
-            if (!retryable || tries > this.maxRetries || left < this.retryMinBudgetMs) break;
-            const wait = Math.min(this.retryDelayMs * tries, Math.max(left - this.retryMinBudgetMs, 0));
-            logger.warn(`AI provider ${err.status}: retry ${tries}/${this.maxRetries} in ${wait} ms (${Math.round(left)} ms left)`);
-            await sleep(wait);
-            if (signal?.aborted) return truncated();
+            const next = models[i + 1];
+            if (!AI_NEXT_MODEL_STATUSES.has(err?.status) || !next || left < this.minModelBudgetMs) break;
+            logger.warn(`AI model ${models[i]} busy (${err.status}); trying ${next} with ${Math.round(left)} ms left`);
           }
         }
       } finally {

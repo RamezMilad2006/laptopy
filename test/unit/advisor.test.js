@@ -260,67 +260,90 @@ describe('a slow AI provider', () => {
   });
 });
 
-describe('a provider that is briefly busy', () => {
+describe('a provider with a model chain', () => {
   const local = new LocalAdvisor({ currency: 'EGP' });
   const messages = [{ role: 'user', content: 'gaming laptop under 40000' }];
   const run = async (provider, extra = {}) => {
+    const seen = [];
+    const spy = { models: provider.models, streamText: (args) => { seen.push(args.model); return provider.streamText(args); } };
     const service = new AdvisorService({
-      provider, local, storeName: 'Laptopy', currency: 'EGP',
-      firstTokenMs: 500, overallMs: 5_000, retryDelayMs: 5, retryMinBudgetMs: 100, ...extra,
+      provider: spy, local, storeName: 'Laptopy', currency: 'EGP',
+      firstTokenMs: 500, fallbackFirstTokenMs: 500, overallMs: 5_000, minModelBudgetMs: 100, ...extra,
     });
     let out = '';
     const result = await service.streamChat({ messages, laptops: stock, onDelta: (t) => { out += t; } });
-    return { out, result };
+    return { out, result, seen };
   };
 
-  it('retries a 503 and answers from the AI when the next attempt works', async () => {
-    let calls = 0;
+  it('moves to the next model on a 503 and answers from the AI', async () => {
     const provider = {
-      async streamText({ onDelta }) {
-        calls += 1;
-        if (calls < 3) throw Object.assign(new Error('AI provider 503: high demand'), { status: 503 });
+      models: ['gemini-one', 'gemini-two'],
+      async streamText({ model, onDelta }) {
+        if (model === 'gemini-one') throw Object.assign(new Error('AI provider 503: high demand'), { status: 503 });
         onDelta('The TUF Gaming F15 fits your budget.');
       },
     };
-    const { out, result } = await run(provider);
-    assert.equal(calls, 3, 'two retries after the first failure');
+    const { out, result, seen } = await run(provider);
+    assert.deepEqual(seen, ['gemini-one', 'gemini-two']);
     assert.equal(result.mode, 'ai');
     assert.match(out, /TUF Gaming F15/);
   });
 
-  it('retries a 429 too', async () => {
-    let calls = 0;
+  it('moves on for a 429 too', async () => {
     const provider = {
-      async streamText({ onDelta }) {
-        calls += 1;
-        if (calls === 1) throw Object.assign(new Error('AI provider 429: slow down'), { status: 429 });
+      models: ['a', 'b'],
+      async streamText({ model, onDelta }) {
+        if (model === 'a') throw Object.assign(new Error('AI provider 429'), { status: 429 });
         onDelta('Answer.');
       },
     };
-    const { result } = await run(provider);
-    assert.equal(calls, 2);
+    const { result, seen } = await run(provider);
+    assert.deepEqual(seen, ['a', 'b']);
     assert.equal(result.mode, 'ai');
   });
 
-  it('never retries a 401, and gives up after two retries on a 503', async () => {
-    let bad = 0;
-    const rejected = { async streamText() { bad += 1; throw Object.assign(new Error('AI provider 401: bad key'), { status: 401 }); } };
-    const { result } = await run(rejected);
-    assert.equal(bad, 1, 'a bad key is not transient');
+  it('stops on a 401 instead of walking the chain', async () => {
+    const provider = {
+      models: ['a', 'b', 'c'],
+      async streamText() { throw Object.assign(new Error('AI provider 401: bad key'), { status: 401 }); },
+    };
+    const { result, seen } = await run(provider);
+    assert.deepEqual(seen, ['a'], 'a bad key is not a busy model');
     assert.equal(result.mode, 'local');
-
-    let busy = 0;
-    const overloaded = { async streamText() { busy += 1; throw Object.assign(new Error('AI provider 503: high demand'), { status: 503 }); } };
-    const second = await run(overloaded);
-    assert.equal(busy, 3, 'one attempt plus two retries');
-    assert.equal(second.result.mode, 'local');
   });
 
-  it('does not start a retry it cannot finish', async () => {
-    let calls = 0;
-    const provider = { async streamText() { calls += 1; throw Object.assign(new Error('AI provider 503'), { status: 503 }); } };
-    const { result } = await run(provider, { retryMinBudgetMs: 10_000 });
-    assert.equal(calls, 1, 'no budget left, so the visitor gets the built-in answer now');
+  it('tries every model, then answers from the built-in advisor', async () => {
+    const provider = {
+      models: ['a', 'b', 'c'],
+      async streamText() { throw Object.assign(new Error('AI provider 503'), { status: 503 }); },
+    };
+    const { result, seen } = await run(provider);
+    assert.deepEqual(seen, ['a', 'b', 'c']);
     assert.equal(result.mode, 'local');
+  });
+
+  it('does not start another model it cannot finish', async () => {
+    const provider = {
+      models: ['a', 'b'],
+      async streamText() { throw Object.assign(new Error('AI provider 503'), { status: 503 }); },
+    };
+    const { result, seen } = await run(provider, { minModelBudgetMs: 10_000 });
+    assert.deepEqual(seen, ['a']);
+    assert.equal(result.mode, 'local');
+  });
+
+  it('never restarts a reply that has already started streaming', async () => {
+    const provider = {
+      models: ['a', 'b'],
+      async streamText({ model, onDelta }) {
+        if (model === 'a') { onDelta('The TUF'); throw Object.assign(new Error('AI provider 503'), { status: 503 }); }
+        onDelta(' should not appear');
+      },
+    };
+    const { result, seen, out } = await run(provider);
+    assert.deepEqual(seen, ['a']);
+    assert.equal(result.mode, 'ai');
+    assert.equal(result.truncated, true);
+    assert.equal(out, 'The TUF');
   });
 });

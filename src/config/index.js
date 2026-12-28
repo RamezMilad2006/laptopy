@@ -26,6 +26,9 @@ const envSchema = z.object({
   AI_BASE_URL: z.string().url().optional(),
   AI_API_KEY: z.string().min(8).optional(),
   AI_MODEL: z.string().min(2).optional(),
+  // tried in order when a model answers 429/503. The defaults are Gemini's fast, high-volume models, so a busy
+  // minute recovers without anyone touching the dashboard.
+  AI_FALLBACK_MODELS: z.string().optional(),
   SEED_CATALOGUE: z.string().optional(),
   SEED_FILE: z.string().optional(),
   ALLOWED_ORIGINS: z.string().default(''),
@@ -86,6 +89,7 @@ export function loadConfig(env = process.env) {
     aiBaseUrl: e.AI_BASE_URL ?? null,
     aiApiKey: e.AI_API_KEY ?? null,
     aiModel: e.AI_MODEL ?? null,
+    aiFallbackModels: (e.AI_FALLBACK_MODELS ?? 'gemini-helium,gemini-4-neon').split(',').map((s) => s.trim()).filter(Boolean),
     aiReasoningEffort: e.AI_REASONING_EFFORT ?? null, // low | medium | high; low keeps a free-tier answer fast
     allowedOrigins: e.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean),
     trustProxy: e.TRUST_PROXY,
