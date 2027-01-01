@@ -189,3 +189,12 @@ describe('the candidate set matches the answer it is used for', () => {
     assert.match(prompt, /not a gaming card/);
   });
 });
+
+describe('the condition line Robin may use', () => {
+  it('bans the Egyptian phrases that mean brand new', () => {
+    const prompt = robinSystemPrompt({ storeName: 'Laptopy', currency: 'EGP', laptops: catalogue, catalogue, customer: '' });
+    assert.match(prompt, /وارد خارج، مستعمل بحالة ممتازة/, 'the allowed wording is spelled out');
+    assert.match(prompt, /never write «زيرو»/, 'the word زيرو is banned by name');
+    assert.match(prompt, /«كسر الزيرو»/, 'كسر الزيرو is banned by name');
+  });
+});
