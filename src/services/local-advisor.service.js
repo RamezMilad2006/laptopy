@@ -4,7 +4,10 @@ import {
   cpuBrandOf,
   designationOf,
   foreignCurrency,
+  GAMING_ASK,
   hasDedicatedGpu,
+  isGamingGpu,
+  isGamingLaptop,
   matchModelsLoose,
   parsePriceRange,
   ramOf,
@@ -26,7 +29,7 @@ const hasArabic = (s) => /[\u0600-\u06FF]/.test(s);
 const USES = [
   ['dev', /برمج|programm|coding|coder|developer|software|مبرمج|كود/i, ['برمجة', 'programming'],
     ['معالج قوي بأكتر من نواة، ورام 16 جيجا على الأقل، وهارد SSD سريع', 'a strong multi-core CPU, at least 16GB RAM and a fast SSD']],
-  ['game', /جيم|العاب|ألعاب|لعب|gaming|\bgames?\b|\bfps\b/i, ['جيمنج', 'gaming'],
+  ['game', GAMING_ASK, ['جيمنج', 'gaming'],
     ['كارت شاشة مخصص (GPU)، وشاشة بتردد عالي، وتبريد كويس', 'a dedicated GPU, a high refresh-rate screen and good cooling']],
   ['eng', /هندسة|engineering|\bcad\b|solidworks|revit|matlab|ميكانيكا|مدني|معمار|mechanical|civil/i, ['هندسة', 'engineering and CAD'],
     ['معالج قوي ورام 16 جيجا على الأقل، وكارت شاشة مخصص لبرامج الـ CAD والرسم الهندسي', 'a strong CPU, at least 16GB RAM and a dedicated GPU for CAD and engineering software']],
@@ -88,6 +91,21 @@ function cpuPower(cpu) {
   return base + (generation >= 12 ? 1 : generation >= 10 ? 0.6 : generation >= 8 ? 0.3 : 0);
 }
 
+/**
+ * Rough strength of a dedicated card, so "the strongest" means the card first: the RTX/GTX family from the model
+ * number (RTX 5060 > RTX 4060 > RTX 3060 > RTX 3050 > GTX 1660 > GTX 1050), plus a little for more VRAM.
+ * 0 for integrated graphics.
+ */
+function gpuPower(gpu) {
+  if (!hasDedicatedGpu(gpu)) return 0;
+  const s = String(gpu ?? '').toLowerCase();
+  const m = /(?:rtx|gtx)\s*(\d{3,4})/.exec(s);
+  const vram = Number((s.match(/(\d{1,2})\s*gb/) ?? [])[1]) || 0;
+  if (!m) return 0.8 + vram / 100; // a pro card (Quadro, RTX A-series, Radeon Pro) without a gaming number
+  const n = Number(m[1]);
+  return Math.floor(n / 1000) + (n % 1000) / 1000 + vram / 100;
+}
+
 /** How well a laptop fits a use-case; higher is better. */
 export function fitScore(laptop, use) {
   const ram = num(laptop.ram) || 8;
@@ -95,13 +113,16 @@ export function fitScore(laptop, use) {
   const battery = num(laptop.battery) || 6;
   const weight = num(laptop.weight) || 2;
   const cpu = cpuPower(laptop.cpu);
-  // a gaming laptop needs a gaming card: a Quadro/Pro workstation card is dedicated but poor for games
-  const gpu = /rtx|gtx|radeon\s*rx|arc\s*a\d|\brx\s*\d/i.test(laptop.gpu ?? '') ? 1 : hasDedicatedGpu(laptop.gpu) ? 0.35 : 0;
+  // a gaming laptop needs a gaming card: a Quadro/RTX A-series/RTX Pro workstation card is dedicated but wrong
+  // for games, and "RTX" alone used to score it like a GeForce
+  const gpu = isGamingGpu(laptop.gpu) ? 1 : hasDedicatedGpu(laptop.gpu) ? 0.2 : 0;
   const screen = /oled|retina|4k|3\.5k|2k|qhd/i.test(laptop.screen ?? '') ? 1 : 0;
   const ssd = /ssd/i.test(laptop.storage ?? '') ? 1 : 0;
   const scores = {
     dev: cpu * 3 + (ram / 8) * 2 + (storage >= 512 ? 1 : 0) + ssd,
-    game: gpu * 8 + cpu * 2 + ram / 16,
+    // for games the card decides, not the RAM: a 64GB workstation with an RTX 4050 is not a better gaming laptop
+    // than an RTX 4070 machine with 16GB, and "the strongest" must not mean "the biggest spec sheet"
+    game: gpuPower(laptop.gpu) * 2.2 + cpu * 2 + ram / 16 + (laptop.type === 'Gaming laptop' || /gaming/i.test(laptop.notes ?? '') ? 1 : 0),
     design: (ram / 8) * 2 + gpu * 3 + cpu * 2 + screen * 2,
     study: battery / 3 + (2.2 - weight) * 2 + (ram >= 8 ? 1 : 0) + cpu - laptop.price / 20000,
     office: battery / 3 + (2.2 - weight) * 2 + cpu * 1.2 + ssd - laptop.price / 25000,
@@ -148,8 +169,9 @@ export class LocalAdvisor {
   }
 
   /** "رام 16 جيجا · SSD 512 جيجا · Intel" - what the customer asked for, in words. */
-  #wish({ range, specs }, ar) {
+  #wish({ range, specs }, ar, { gaming = false } = {}) {
     const bits = [];
+    if (gaming) bits.push(ar ? 'للجيمنج' : 'gaming');
     if (range.min && range.max) bits.push(ar ? `من ${this.#money(range.min)} ل ${this.#money(range.max)}` : `${this.#money(range.min)} – ${this.#money(range.max)}`);
     else if (range.max) bits.push(ar ? `في حدود ${this.#money(range.max)}` : `up to ${this.#money(range.max)}`);
     else if (range.min) bits.push(ar ? `فوق ${this.#money(range.min)}` : `from ${this.#money(range.min)}`);
@@ -175,12 +197,60 @@ export class LocalAdvisor {
     if (kind === 'cheap' || wantsCheapest) return byPrice.slice(0, 3);
     if (wantsTop) return [...laptops].sort((a, b) => b.price - a.price).slice(0, 3);
     if (kind === 'gpu') {
-      const withGpu = laptops.filter((l) => hasDedicatedGpu(l.gpu)).sort((a, b) => a.price - b.price);
+      // a gaming question gets machines with a gaming card; anything else gets a dedicated card, workstation included
+      const wanted = use?.[0] === 'game' ? (l) => isGamingGpu(l.gpu) : (l) => hasDedicatedGpu(l.gpu);
+      const withGpu = laptops.filter(wanted).sort((a, b) => a.price - b.price);
       return (withGpu.length ? withGpu : byPrice).slice(0, 3);
     }
     // 'use': the best fit for what the customer said; with no use, a few real devices across the range
     if (!use) return byPrice.slice(0, 3);
     return [...laptops].sort((a, b) => fitScore(b, use[0]) - fitScore(a, use[0]) || a.price - b.price).slice(0, 3);
+  }
+
+  /** Three different machines, never three RAM sizes of one model. */
+  #distinct(list, count = 3) {
+    const seen = new Set();
+    return list
+      .filter((l) => {
+        const key = `${l.brand}|${modelName(l) || l.model}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .slice(0, count);
+  }
+
+  /**
+   * The devices shown with an answer.
+   *
+   * A stated budget, "the cheapest" or "the strongest" decides the order outright. Without a budget the picks are
+   * spread over the price bands of the set that qualified, best fit inside each band, so the customer sees what the
+   * low end and the top of the range buy. Before this, a gaming question with no budget ranked every machine that
+   * had any dedicated card by power and landed on the two most expensive workstations in the catalogue.
+   */
+  #topPicks(pool, use, { wantsCheapest = false, wantsTop = false, wantsBest = false, spread = false } = {}) {
+    const strength = (l) => cpuPower(l.cpu) * 3 + ramOf(l) / 8 + storageOf(l) / 512 + gpuPower(l.gpu) * 3;
+    if (wantsCheapest) return this.#distinct([...pool].sort((a, b) => a.price - b.price));
+    if (wantsTop) return this.#distinct([...pool].sort((a, b) => b.price - a.price));
+    if (wantsBest) {
+      // "the best" is the best FOR the use the customer named, and the strongest configuration when none was named
+      const best = use ? (l) => fitScore(l, use[0]) : strength;
+      return this.#distinct([...pool].sort((a, b) => best(b) - best(a) || a.price - b.price));
+    }
+    const ranked = this.#distinct(this.#rank(pool, use), pool.length);
+    if (!spread || ranked.length <= 3) return ranked.slice(0, 3);
+
+    // one pick per price band: the cheapest band, the middle of the range and the top of it
+    const byPrice = this.#distinct([...pool].sort((a, b) => a.price - b.price), pool.length);
+    const size = Math.ceil(byPrice.length / 3);
+    const bands = [byPrice.slice(0, size), byPrice.slice(size, size * 2), byPrice.slice(size * 2)];
+    const picks = bands.map((band) => this.#rank(band, use)[0]).filter(Boolean);
+    // a band can be empty on a small set: fill up with the best fit still unused
+    for (const l of ranked) {
+      if (picks.length >= 3) break;
+      if (!picks.includes(l)) picks.push(l);
+    }
+    return this.#distinct([...picks].sort((a, b) => a.price - b.price));
   }
 
   /** @param text everything the customer wrote so far (newest last) */
@@ -190,7 +260,7 @@ export class LocalAdvisor {
    */
   reply(text, laptops, { latest = '' } = {}) {
     const answer = this.#answer(text, laptops, latest || text);
-    if (/\*\*.+?\*\*\s*—/.test(answer)) return answer;
+    if (/\*\*.+?\*\*[^—\n]*—/.test(answer)) return answer;
     const starters = this.#starters(laptops);
     if (!starters.length) return answer;
     const ar = hasArabic(text);
@@ -287,12 +357,25 @@ export class LocalAdvisor {
     let pool = matches.filter((l) => (wanted ? l.type === wanted : portable ? (l.type ?? 'Laptop') === 'Laptop' : true));
     if (named.length === 1) pool = pool.filter((l) => l.brand === named[0].brand && l.model === named[0].model);
 
-    const wish = this.#wish(asked, ar);
+    // A gaming question is about the machine being built for games, not about "it has a dedicated card": a ZBook
+    // with an RTX A2000 is dedicated and a poor gaming pick, and it used to win. Filter on the gaming card and on
+    // the catalogue's own gaming label, so the count in the answer describes that set and not the 419-card one.
+    const asksGaming = GAMING_ASK.test(text);
+    if (asksGaming) {
+      const gaming = pool.filter(isGamingLaptop);
+      if (gaming.length) pool = gaming;
+    }
+
+    const wish = this.#wish(asked, ar, { gaming: asksGaming });
     const tip = use ? (ar ? `لل${use[2][0]} أهم حاجة: ${use[3][0]}.\n\n` : `For ${use[2][1]} focus on ${use[3][1]}.\n\n`) : '';
 
     // ---------- nothing matched: be honest and name the closest option above and below
     if (!pool.length) {
-      const base = wanted ? laptops.filter((l) => l.type === wanted) : laptops;
+      const base = asksGaming
+        ? laptops.filter(isGamingLaptop)
+        : wanted
+          ? laptops.filter((l) => l.type === wanted)
+          : laptops;
       const all = base.length ? base : laptops;
       const ceiling = range.max || (range.min ? range.min : 0);
       const below = [...all].filter((l) => l.price <= ceiling).sort((a, b) => b.price - a.price)[0];
@@ -306,36 +389,28 @@ export class LocalAdvisor {
     }
 
     // ---------- the answer
-    const strength = (l) => cpuPower(l.cpu) * 4 + ramOf(l) / 8 + storageOf(l) / 512 + (hasDedicatedGpu(l.gpu) ? 3 : 0);
-    const ranked = wantsTop
-      ? [...pool].sort((a, b) => b.price - a.price)
-      : wantsCheapest
-        ? [...pool].sort((a, b) => a.price - b.price)
-        : wantsBest && !use
-          ? [...pool].sort((a, b) => strength(b) - strength(a) || a.price - b.price)
-          : this.#rank(pool, use, { byPrice: !use });
-    // at most three, as the store owner asked, and three different machines rather than three RAM sizes of one
-    const seenModels = new Set();
-    const top = ranked
-      .filter((l) => {
-        const key = `${l.brand}|${modelName(l) || l.model}`;
-        if (seenModels.has(key)) return false;
-        seenModels.add(key);
-        return true;
-      })
-      .slice(0, 3);
+    // no budget: the picks are spread over the price bands instead of all landing on one end of the range
+    const spreadPicks = !hasRange && !wantsCheapest && !wantsTop && !wantsBest;
+    const top = this.#topPicks(pool, use, { wantsCheapest, wantsTop, wantsBest, spread: spreadPicks });
     const total = pool.length;
+    const picksPhrase = (arabic) => (arabic
+      ? (top.length === 1
+        ? (spreadPicks ? 'دي اختيار واحد منهم' : 'دي أحسن اختيار')
+        : (spreadPicks ? `دي ${top.length} اختيارات منهم من أرخصهم لأعلى حاجة` : `دي أحسن ${top.length} اختيارات`))
+      : (top.length === 1
+        ? (spreadPicks ? 'here is one of them' : 'here is the best one')
+        : (spreadPicks ? `here are ${top.length} of them, from the cheapest up` : `here are the best ${top.length}`)));
     const head = wantsCheapest
       ? ar ? `أرخص اللي عندنا${wish ? ` (${wish})` : ''}:` : `The cheapest we have${wish ? ` (${wish})` : ''}:`
       : wantsTop
         ? ar ? `أعلى حاجة عندنا${wish ? ` (${wish})` : ''}:` : `The top of our range${wish ? ` (${wish})` : ''}:`
-        : wantsBest && !use
+        : wantsBest
           ? ar ? `أقوى الأجهزة اللي عندنا${wish ? ` (${wish})` : ''}:` : `The strongest devices we have${wish ? ` (${wish})` : ''}:`
         : !wish
-        ? ar ? `أحسن اختيارات${use ? ` لل${use[2][0]}` : ''} من اللي عندنا:` : `Best matches${use ? ` for ${use[2][1]}` : ''} in our stock:`
+        ? ar ? `أحسن اختيارات${use ? ` لل${use[2][0]}` : ''} من اللي عندنا${spreadPicks && top.length > 1 ? '، من أرخصهم لأعلى حاجة' : ''}:` : `Best matches${use ? ` for ${use[2][1]}` : ''} in our stock${spreadPicks && top.length > 1 ? ', from the cheapest of them up' : ''}:`
         : ar
-          ? `طلبت: ${wish}.\nعندنا **${total}** جهاز بالمواصفات دي، دي أحسن ${top.length === 1 ? 'اختيار' : `${top.length} اختيارات`}${total > top.length ? '، وفي غيرهم كمان' : ''}:`
-          : `You asked for: ${wish}.\nBest matches in our stock: **${total}** ${total === 1 ? 'device matches' : 'devices match'}, here are the ${top.length === 1 ? 'best one' : `best ${top.length}`}${total > top.length ? ' (there are more)' : ''}:`;
+          ? `طلبت: ${wish}.\nعندنا **${total}** جهاز بالمواصفات دي، ${picksPhrase(ar)}${!spreadPicks && total > top.length ? '، وفي غيرهم كمان' : ''}:`
+          : `You asked for: ${wish}.\nBest matches in our stock: **${total}** ${total === 1 ? 'device matches' : 'devices match'}, ${picksPhrase(false)}${!spreadPicks && total > top.length ? ' (there are more)' : ''}:`;
     const tail = ar
       ? '\n\nتقدر تطلب مباشرة من زرار واتساب تحت اللابتوب، أو قولي ميزانيتك بالظبط وأنا أضيّق الترشيح.'
       : '\n\nYou can order directly with the WhatsApp button under each laptop, or tell me your exact budget and I will narrow it down.';

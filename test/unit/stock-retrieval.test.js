@@ -79,7 +79,7 @@ describe('stock retrieval', () => {
     const prompt = robinSystemPrompt({ storeName: 'Laptopy', currency: 'EGP', laptops: items, catalogue, customer: 'عايز لابتوب للجامعة' });
     assert.ok(prompt.includes(String(catalogue.length)), 'the total count is still in the prompt');
     assert.match(prompt, /AT MOST THREE devices/);
-    assert.match(prompt, /best fit first/);
+    assert.match(prompt, /ordered cheapest first/, 'the list order the prompt claims is the order it is in');
     assert.match(prompt, /Never four or five/);
     // the real catalogue stores one model string per configuration, so 918 rows make 918 prompt lines
     const big = Array.from({ length: 918 }, (_, i) => mk(`y${i}`, `Model ${i} i5 8GB 512GB`, 9000 + i * 60, i % 2 ? '16GB' : '8GB', 'Integrated'));
@@ -140,5 +140,52 @@ describe('a budget on its own', () => {
     const { items, reason } = retrieveStock({ laptops: catalogue, customer: 'عندكم ZBook 15 G5؟' });
     assert.match(reason, /named model/);
     assert.ok(items.some((l) => l.model === 'ZBook 15 G5'));
+  });
+});
+
+describe('the candidate set matches the answer it is used for', () => {
+  it('never puts a workstation card in a gaming shortlist', () => {
+    const { items, use } = retrieveStock({ laptops: catalogue, customer: 'عايز لاب جيمينج بكارت قوي' });
+    assert.equal(use, 'gaming');
+    assert.ok(items.length > 0);
+    assert.ok(!items.some((l) => /quadro/i.test(l.gpu)), 'a Quadro is dedicated but not a gaming card');
+    assert.ok(items.every((l) => /rtx|gtx|radeon rx/i.test(l.gpu)), `every row carries a gaming card: ${items.map((l) => l.gpu).join(', ')}`);
+  });
+
+  it('keeps every design row on a real card and 16GB', () => {
+    const { items, use } = retrieveStock({ laptops: catalogue, customer: 'لاب للتصميم والجرافيك' });
+    assert.equal(use, 'design');
+    assert.ok(items.length > 0);
+    for (const l of items) {
+      assert.ok(!/integrated/i.test(l.gpu), `${l.model} has no card: ${l.gpu}`);
+      assert.ok(Number.parseInt(l.ram, 10) >= 16, `${l.model} has ${l.ram}`);
+    }
+  });
+
+  it('counts the matches inside the shortlist, not over the whole catalogue', () => {
+    const customer = 'عايز لاب جيمنج بكارت قوي';
+    const { items } = retrieveStock({ laptops: catalogue, customer });
+    const prompt = robinSystemPrompt({ storeName: 'Laptopy', currency: 'EGP', laptops: items, catalogue, customer, use: 'gaming' });
+    assert.match(prompt, /a dedicated graphics card, a machine built for gaming/, 'the ask is spelled out');
+    assert.match(prompt, /of the configurations above match every point of it/, 'the count describes the list above it');
+    assert.doesNotMatch(prompt, /configuration\(s\) in our stock match it/, 'never a catalogue-wide count under a shortlist');
+    assert.doesNotMatch(prompt, /^- .*\| graphics: Integrated/m, 'no integrated-GPU row in a gaming shortlist');
+  });
+
+  it('says plainly when nothing on the list matches what was asked', () => {
+    const customer = 'عايز لاب 64 جيجا رام';
+    const { items } = retrieveStock({ laptops: catalogue, customer });
+    const prompt = robinSystemPrompt({ storeName: 'Laptopy', currency: 'EGP', laptops: items, catalogue, customer });
+    assert.match(prompt, /NONE of the configurations above matches every point of it/);
+    assert.match(prompt, /Do not say they do/);
+  });
+
+  it('gives every row its own graphics label, so a spec claim can be checked against it', () => {
+    const customer = 'عايز لاب للبرمجة';
+    const { items } = retrieveStock({ laptops: catalogue, customer });
+    const prompt = robinSystemPrompt({ storeName: 'Laptopy', currency: 'EGP', laptops: items, catalogue, customer });
+    assert.match(prompt, /graphics: /);
+    assert.match(prompt, /never describe it as having one/);
+    assert.match(prompt, /not a gaming card/);
   });
 });

@@ -194,6 +194,28 @@ export const hasDedicatedGpu = (gpu) =>
   !/^(intel|amd) graphics$/i.test(String(gpu ?? '').trim());
 
 /**
+ * A card sold for games: a GeForce GTX/RTX or a Radeon RX. A Quadro, an RTX A-series ("RTX A2000"), an
+ * "RTX 3500 Ada" or an RTX Pro is a workstation card - dedicated, but the wrong card for a gaming answer.
+ * "RTX" alone matched all of them, which is how a ZBook with an RTX A2000 outranked every gaming laptop.
+ */
+export const isGamingGpu = (gpu) => {
+  const s = String(gpu ?? '');
+  if (!/(?:gtx|rtx|radeon\s*rx|\brx\s*\d{3,4}|arc\s*a\d)/i.test(s)) return false;
+  return !/quadro|rtx\s*a\d|rtx\s*pro|rtx\s*\d{3,4}\s*ada|radeon\s*pro|firepro/i.test(s);
+};
+
+/** A card with real compute behind it: a gaming card, or a professional Quadro / RTX A / RTX Pro / Radeon Pro. */
+export const hasCapableGpu = (gpu) =>
+  isGamingGpu(gpu) || /quadro|radeon\s*pro|firepro|rtx\s*a\d|rtx\s*pro|\bt\d{3,4}\b|\bp\d{4}\b|\ba\d{4}\b/i.test(String(gpu ?? ''));
+
+/** Every spelling of the borrowed word Egyptian customers use, plus the plain words for games. */
+export const GAMING_ASK = /ج(?:ي)?م(?:ي)?ن(?:ج|ق|غ)|ج(?:ي)?م(?:ي)?ز|[اأ]لعاب|لعب|gaming|gamer|game|fps|pubg|valorant|fifa/i;
+
+/** A machine sold as a gaming laptop (the catalogue's own category or note), or one that carries a gaming card. */
+export const isGamingLaptop = (laptop) =>
+  laptop?.type === 'Gaming laptop' || /gaming/i.test(laptop?.notes ?? '') || isGamingGpu(laptop?.gpu);
+
+/**
  * The devices that match what the customer asked for.
  * @returns {{range: {min: number, max: number}, specs: object, matches: object[]}}
  */

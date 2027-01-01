@@ -10,8 +10,16 @@ export const num = (v) => {
   return m ? parseFloat(m[0]) : NaN;
 };
 
-/** Storage size in GB: "512GB SSD" -> 512, "1TB SSD" -> 1024. */
-export const toGB = (v) => (/tb/i.test(String(v ?? '')) ? num(v) * 1024 : num(v));
+/**
+ * Storage size in GB, read from the first size in the string: "512GB SSD" -> 512, "1TB SSD" -> 1024.
+ * The unit next to the number decides, not any "TB" later in the string: "128GB SSD + 1TB HDD" is 128, and
+ * reading it as 1TB of TBs scored a dual-drive machine as the most powerful laptop in the shop.
+ */
+export const toGB = (v) => {
+  const m = /(\d+(?:\.\d+)?)\s*(tb|gb|تيرا|جيجا)?/i.exec(String(v ?? ''));
+  if (!m) return NaN;
+  return /^(tb|تيرا)$/i.test(m[2] ?? '') ? Number(m[1]) * 1024 : Number(m[1]);
+};
 
 /** Metrics shown as bars in the comparison table. */
 export const METRICS = Object.freeze([

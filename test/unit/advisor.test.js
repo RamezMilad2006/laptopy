@@ -88,6 +88,44 @@ describe('local advisor', () => {
     assert.doesNotMatch(answer, /tell me your budget and what you will use it for/i);
   });
 
+  it('never answers a gaming question with a workstation card', () => {
+    // the two machines that won before: a ZBook with an RTX A2000 and a Precision with an RTX A1000
+    const withWorkstations = [
+      ...stock,
+      { brand: 'HP', model: 'ZBook Studio G9', type: 'Laptop', price: 85200, cpu: 'Intel Core i9-12900H', ram: '64GB', storage: '512GB SSD', screen: '16" FHD', gpu: 'NVIDIA RTX A2000 8 GB', notes: 'Workstation laptop' },
+      { brand: 'Dell', model: 'Precision 5570', type: 'Laptop', price: 74000, cpu: 'Intel Core i7-12700H', ram: '64GB', storage: '512GB SSD', screen: '15.6" FHD', gpu: 'NVIDIA RTX A1000 4 GB', notes: 'Workstation laptop' },
+    ];
+    const answer = advisor.reply('عايز لاب جيمينج بكارت قوي', withWorkstations);
+    assert.doesNotMatch(answer, /ZBook Studio G9/, 'a workstation card is not a gaming pick');
+    assert.doesNotMatch(answer, /Precision 5570/, 'a workstation card is not a gaming pick');
+    assert.match(answer, /TUF Gaming F15/, 'the real gaming laptop is there');
+  });
+
+  it('quotes the size of the set it filtered, not every machine with any card', () => {
+    const withWorkstations = [
+      ...stock,
+      { brand: 'HP', model: 'ZBook Studio G9', type: 'Laptop', price: 85200, cpu: 'Intel Core i9-12900H', ram: '64GB', storage: '512GB SSD', screen: '16" FHD', gpu: 'NVIDIA RTX A2000 8 GB', notes: 'Workstation laptop' },
+    ];
+    const answer = advisor.reply('عايز لاب جيمينج بكارت قوي', withWorkstations);
+    // the gaming machines in this stock are the TUF and the XPS (RTX 4050): 2, not the 4 dedicated-GPU rows
+    assert.match(answer, /\*\*2\*\* جهاز بالمواصفات دي/, answer.split('\n').find((l) => l.includes('جهاز بالمواصفات')) ?? answer);
+    assert.match(answer, /للجيمنج/, 'the ask is named in the count line');
+  });
+
+  it('spreads the picks over the price bands when no budget was given', () => {
+    const answer = advisor.reply('عايز لاب للالعاب', [
+      { brand: 'Dell', model: 'G3 15', type: 'Gaming laptop', price: 26000, cpu: 'Intel Core i7-8750H', ram: '16GB', storage: '256GB SSD', screen: '15.6" FHD', gpu: 'NVIDIA GTX 1050Ti 4 GB', notes: 'Gaming laptop' },
+      { brand: 'Lenovo', model: 'Legion 5', type: 'Gaming laptop', price: 53000, cpu: 'Intel Core i7-11800H', ram: '16GB', storage: '512GB SSD', screen: '15.6" FHD 144Hz', gpu: 'NVIDIA RTX 3060 6 GB', notes: 'Gaming laptop' },
+      { brand: 'Razer', model: 'Blade 15', type: 'Gaming laptop', price: 102000, cpu: 'Intel Core i7-13800H', ram: '32GB', storage: '1TB SSD', screen: '15.6" QHD', gpu: 'NVIDIA GeForce RTX 4070 8 GB', notes: 'Gaming laptop' },
+      { brand: 'HP', model: 'Victus 15', type: 'Gaming laptop', price: 45000, cpu: 'Intel Core i5-12500H', ram: '16GB', storage: '512GB SSD', screen: '15.6" FHD', gpu: 'NVIDIA RTX 3050 Ti 4 GB', notes: 'Gaming laptop' },
+    ]);
+    // one pick from the low band and one from the top band: not three from the bottom, not three from the top
+    assert.match(answer, /45,000/, 'the best machine in the low band is offered');
+    assert.match(answer, /102,000/, 'the top of the range is offered');
+    assert.doesNotMatch(answer, /\*\*26,000/, 'the weakest machine in the shop is not the headline pick');
+    assert.match(answer, /من أرخصهم لأعلى حاجة/);
+  });
+
   it('summarises a comparison', () => {
     const text = advisor.compareSummary(stock.slice(0, 2), { lang: 'en' });
     assert.match(text, /Best overall/);
@@ -231,7 +269,7 @@ describe('a slow AI provider', () => {
   const run = async (provider) => {
     const service = new AdvisorService({
       provider, local, storeName: 'Laptopy', currency: 'EGP',
-      firstTokenMs: 20, overallMs: 60,
+      firstTokenMs: 20, overallMs: 60, fallbackReserveMs: 0,
     });
     let out = '';
     const result = await service.streamChat({ messages, laptops: stock, onDelta: (t) => { out += t; } });
@@ -268,7 +306,7 @@ describe('a provider with a model chain', () => {
     const spy = { models: provider.models, streamText: (args) => { seen.push(args.model); return provider.streamText(args); } };
     const service = new AdvisorService({
       provider: spy, local, storeName: 'Laptopy', currency: 'EGP',
-      firstTokenMs: 500, fallbackFirstTokenMs: 500, overallMs: 5_000, minModelBudgetMs: 100, ...extra,
+      firstTokenMs: 500, fallbackFirstTokenMs: 500, overallMs: 5_000, minModelBudgetMs: 100, fallbackReserveMs: 0, ...extra,
     });
     let out = '';
     const result = await service.streamChat({ messages, laptops: stock, onDelta: (t) => { out += t; } });
@@ -318,8 +356,43 @@ describe('a provider with a model chain', () => {
       async streamText() { throw Object.assign(new Error('AI provider 503'), { status: 503 }); },
     };
     const { result, seen } = await run(provider);
-    assert.deepEqual(seen, ['a', 'b', 'c']);
+    assert.deepEqual(seen, ['a', 'b', 'c', 'a'], 'the chain, then the one bounded retry of the primary model');
     assert.equal(result.mode, 'local');
+  });
+
+  it('retries the primary model only once, however busy the chain is', async () => {
+    const provider = {
+      models: ['a', 'b'],
+      async streamText() { throw Object.assign(new Error('AI provider 503'), { status: 503 }); },
+    };
+    const { result, seen } = await run(provider, { maxAttempts: 10 });
+    assert.deepEqual(seen, ['a', 'b', 'a'], 'never a third try at the same model');
+    assert.equal(result.mode, 'local');
+  });
+
+  it('answers from the built-in advisor when a model streams no text at all', async () => {
+    // a 200 with an empty stream is not an answer: it used to reach the visitor as an empty bubble
+    const empty = { models: ['a'], async streamText() { /* resolves without a single word */ } };
+    const { out, result } = await run(empty);
+    assert.equal(result.mode, 'local');
+    assert.match(out, /TUF Gaming F15/);
+  });
+
+  it('moves to the next model when one never sends a first token', async () => {
+    const provider = {
+      models: ['slow', 'quick'],
+      async streamText({ model, onDelta, signal }) {
+        if (model === 'slow') {
+          await new Promise((_, reject) => { signal?.addEventListener('abort', () => reject(new Error('no text'))); });
+          return;
+        }
+        onDelta('The TUF Gaming F15 fits.');
+      },
+    };
+    const { out, result, seen } = await run(provider, { firstTokenMs: 40, fallbackFirstTokenMs: 40 });
+    assert.deepEqual(seen, ['slow', 'quick'], 'a silent model hands over instead of ending the answer');
+    assert.equal(result.mode, 'ai');
+    assert.match(out, /TUF Gaming F15/);
   });
 
   it('does not start another model it cannot finish', async () => {

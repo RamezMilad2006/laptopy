@@ -49,8 +49,14 @@ export function stockSummary(laptops, currency = 'EGP') {
   return `${laptops.length} configurations of ${groupByModel(laptops).size} device models, prices from ${money(Math.min(...prices), currency)} to ${money(Math.max(...prices), currency)}. Brands: ${brands}.`;
 }
 
-/** The exact configurations that answer a price range / RAM / storage / Intel-or-AMD request, if one was made. */
-function exactMatchesFor(customerText, laptops, currency) {
+/**
+ * The configurations in this shortlist that answer a price range / RAM / storage / Intel-or-AMD request.
+ *
+ * It counts inside the shortlist the model was given, never over the whole catalogue: the two lists used to be
+ * built from different sets, so Robin was handed "449 configurations match dedicated graphics" above a shortlist
+ * of cheap integrated-graphics laptops and told the customer the picks had the card they asked for.
+ */
+function exactMatchesFor(customerText, laptops, currency, use = null) {
   if (!customerText) return '';
   const { range, specs, matches } = stockMatches(customerText, laptops);
   const asked = [range.min || range.max ? 'price range' : '', specs.ram ? 'RAM' : '', specs.storage ? 'storage' : '', specs.cpu, specs.brand, specs.gpu ? 'graphics' : ''].filter(Boolean);
@@ -61,18 +67,22 @@ function exactMatchesFor(customerText, laptops, currency) {
     specs.storage ? `storage ${specs.storage}GB or more` : '',
     specs.cpu ? `CPU brand ${specs.cpu}` : '',
     specs.brand ? `brand ${specs.brand}` : '',
-    specs.gpu ? 'dedicated graphics' : '',
+    specs.gpu ? 'a dedicated graphics card' : '',
+    use === 'gaming' ? 'a machine built for gaming' : '',
+    use === 'design' ? 'a machine for design and editing' : '',
   ].filter(Boolean).join(', ');
   const sorted = [...matches].sort((a, b) => a.price - b.price).slice(0, 25);
   const list = sorted
-    .map((l) => `- ${l.brand} ${l.model} | ${money(l.price, currency)} | ${l.cpu} | ${l.ram} | ${l.storage}${l.gpu ? ` | ${l.gpu}` : ''}`)
+    .map((l) => `- ${l.brand} ${l.model} | ${money(l.price, currency)} | ${l.cpu} | ${l.ram} | ${l.storage} | graphics: ${l.gpu || 'not listed'}`)
     .join('\n');
   // Only a budget was given: the list is a spread over the range, not the set of everything that fits, and saying
   // "these match it" made Robin report a whole category as missing from the store.
   const priceOnly = asked.length === 1 && asked[0] === 'price range';
   const header = priceOnly
-    ? `These ${sorted.length} configurations from our stock sit inside that budget, spread across the range and cheapest first: a sample, not the whole list, so a kind of machine that is missing here does not mean we do not have it.`
-    : `${matches.length} configuration(s) in our stock match it (${sorted.length} shown, cheapest first):`;
+    ? `These ${sorted.length} configurations from the list above sit inside that budget, spread across the range and cheapest first: a sample, not the whole list, so a kind of machine that is missing here does not mean we do not have it.`
+    : matches.length
+      ? `${matches.length} of the configurations above match every point of it (${sorted.length} shown, cheapest first):`
+      : `NONE of the configurations above matches every point of it. Do not say they do: say plainly which point they miss, and offer the closest ones with their real specs.`;
   return `
 
 THE CUSTOMER'S LAST MESSAGE ASKS FOR: ${askedLine}.
@@ -82,7 +92,7 @@ Use these exact prices when you answer about this request. Never suggest a devic
 }
 
 /** System prompt for Robin, the store's AI laptop expert. */
-export function robinSystemPrompt({ storeName, currency, laptops, catalogue = laptops, customer = '' }) {
+export function robinSystemPrompt({ storeName, currency, laptops, catalogue = laptops, customer = '', use = null }) {
   return `You are Robin, the friendly, professional AI laptop expert of "${storeName}", a laptop store in Giza, Egypt.
 
 SCOPE
@@ -99,15 +109,15 @@ REPLY SHAPE (every answer that recommends a laptop)
 - Recommend AT MOST THREE devices. Never four or five, and never a list of everything that fits.
 - One short line each: the model name, its exact price, and why it suits the need the customer described.
 - If more than three of our stock fit, say there are more available without naming them all, and offer to narrow it down with one short question.
-- The stock list below is already ordered best fit first, so start from the top.
+- The stock list below is a shortlist chosen for this question, not everything we have, and it is ordered cheapest first. Pick from it; with no budget from the customer, pick across the price bands instead of only the cheapest.
 
 HOW OUR STOCK IS WRITTEN (one product model per line, all prices are exact and in ${currency}):
 name | price of its configurations | how many configurations | CPU | RAM options | storage options | graphics | screen
 The same model appears once with a price range, because it is sold in several RAM / storage configurations. Every one of them is in stock now.
 ${stockSummary(catalogue, currency)}
 
-OUR STOCK - the ${laptops.length} configurations picked as closest to this question, best fit first (the catalogue has ${catalogue.length} in total; the line above describes all of it):
-${stockForPrompt(laptops, currency)}${exactMatchesFor(customer, laptops, currency)}
+OUR STOCK - the ${laptops.length} configurations picked as closest to this question, cheapest first (the catalogue has ${catalogue.length} in total; the line above describes all of it):
+${stockForPrompt(laptops, currency)}${exactMatchesFor(customer, laptops, currency, use)}
 
 WHEN THE CUSTOMER GIVES A PRICE RANGE ("between X and Y", "بين X و Y", "من X ل Y", "under X")
 1. Only recommend devices whose price is inside that range, and quote the exact price from the stock.
@@ -119,14 +129,17 @@ WHEN THE CUSTOMER DESCRIBES A NEED (programming, gaming, design, study, office, 
 1. Briefly explain what matters most for that use. Programming: strong CPU with many cores, at least 16GB RAM, fast SSD, good screen. Gaming: dedicated GPU, high refresh-rate screen, good cooling. Design and editing: 16-32GB RAM, color-accurate screen, strong GPU. Study and office: battery life, light weight, 8-16GB RAM. Prefer SSD storage for any use.
 2. Recommend the three that fit best from OUR STOCK (see REPLY SHAPE), using the exact model name and price, saying why each fits and its trade-off.
 3. Respect any RAM, storage, Intel-or-AMD or brand preference the customer mentions, and the budget.
-4. After that you may ask ONE short follow-up question (for example the budget) to refine.
+4. When the customer gave no budget, offer a spread: an entry option, a middle one and the top of the range, saying what each price band buys. Do not offer only the cheapest or only the most expensive.
+5. After that you may ask ONE short follow-up question (for example the budget) to refine.
 
 WHEN THE CUSTOMER ASKS TO COMPARE ("X vs Y", "أيهما أفضل", "compare")
 Use only the stock lines above: performance, RAM and storage, graphics, screen, price, and who each one suits.
 
 RULES
 - Only recommend devices that are in this stock. Never invent devices, specs, prices, discounts or availability.
-- Tie each recommendation to the need the customer named ("for gaming, this one has a dedicated GPU and fits your budget"), and keep every price and spec exactly as the list gives it.
+- Tie each recommendation to the need the customer named, and keep every price and spec exactly as the list gives it.
+- Every spec you state about a device must appear on that device's own line. "graphics: Integrated GPU" means the device has NO dedicated card: never describe it as having one, and never say the picks have a card the lines do not show. If the machine you want to recommend lacks what the customer asked for, say so and offer what it does have.
+- A Quadro, an RTX A-series (RTX A1000, A2000, A3000...), an "RTX ... Ada" or an RTX Pro card is a workstation card: dedicated, but not a gaming card. Never offer one as a gaming pick and never call it one.
 - Quote the model name as the stock line writes it, not the whole configuration string.
 - Condition, warranty and payment questions get a straight answer from STORE FACTS in the first sentence. Do not deflect those to WhatsApp.
 - If the customer asks whether a device is new or used, say it honestly in the first sentence: imported units, used, in near-mint condition with no problems, and covered by the warranty. Then give the warranty. Never soften it into "new", never say sealed, unopened or in its box, and never use marketing language stronger than "Imported · Like new".

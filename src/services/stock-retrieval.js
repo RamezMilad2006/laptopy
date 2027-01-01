@@ -1,4 +1,4 @@
-import { hasDedicatedGpu, matchModelsLoose, ramOf, stockMatches } from './stock-query.js';
+import { GAMING_ASK, hasCapableGpu, isGamingGpu, matchModelsLoose, ramOf, stockMatches } from './stock-query.js';
 
 /**
  * Which slice of the catalogue goes into Robin's prompt.
@@ -13,26 +13,25 @@ import { hasDedicatedGpu, matchModelsLoose, ramOf, stockMatches } from './stock-
 /** How many configurations the model sees at most. Enough to choose from, small enough to stay cheap. */
 export const PROMPT_STOCK_LIMIT = 18;
 
-/** Cards that make a laptop a gaming machine; a Quadro/Pro card is dedicated but not for games. */
-const GAMING_GPU = /rtx|gtx|radeon\s*rx|arc\s*a\d|\brx\s*\d/i;
-
 const USES = [
   {
     id: 'gaming',
     // Egyptian customers write the borrowed word every way there is: جيمنج, جيمينج, جيمنق, جيمينق, جيمنغ, جيمينغ.
-    // The vowels inside it are optional and the last letter can be ج, ق or غ, so every spelling hits the same use.
-    test: /ج(?:ي)?م(?:ي)?ن(?:ج|ق|غ)|ج(?:ي)?م(?:ي)?ز|[اأ]لعاب|لعب|gaming|gamer|game|fps|pubg|valorant|fifa/i,
-    want: (l) => GAMING_GPU.test(l.gpu ?? ''),
+    // GAMING_ASK holds every spelling, and isGamingGpu keeps a Quadro / RTX A-series workstation card out.
+    test: GAMING_ASK,
+    want: (l) => isGamingGpu(l.gpu),
   },
   {
     id: 'engineering',
     test: /هندسة|engineering|\bcad\b|solidworks|revit|matlab|ميكانيكا|مدني|معمار|mechanical|civil/i,
-    want: (l) => hasDedicatedGpu(l.gpu) && ramOf(l) >= 16,
+    want: (l) => hasCapableGpu(l.gpu) && ramOf(l) >= 16,
   },
   {
     id: 'design',
+    // both, not either: "16GB or a card" let eight 16GB office laptops with integrated graphics into the design
+    // shortlist, and the answer then told the customer they all had a dedicated GPU
     test: /تصميم|مونتاج|فوتوشوب|ادوبي|design|editing|editor|photoshop|premiere|illustrator|render|3d|autocad/i,
-    want: (l) => hasDedicatedGpu(l.gpu) || ramOf(l) >= 16,
+    want: (l) => hasCapableGpu(l.gpu) && ramOf(l) >= 16,
   },
   { id: 'office', test: /شغل|مكتب|اكسل|اوفيس|أوفيس|office|work|business|excel|محاسب|accounting/i, want: (l) => ramOf(l) >= 8 },
   { id: 'programming', test: /برمجة|مبرمج|كود|programming|developer|coding|code|software/i, want: (l) => ramOf(l) >= 16 },
@@ -71,8 +70,9 @@ function fitScore(l, { use, range }) {
 }
 
 /**
- * @returns {{ items: object[], reason: string, asked: string }} the configurations to put in the prompt, ordered
- *          best-fit first, plus a short note (used in logs and tests) describing why those were chosen.
+ * @returns {{ items: object[], reason: string, asked: string, use: string|null }} the configurations to put in the
+ *          prompt, plus a short note (used in logs and tests) describing why those were chosen, what the customer
+ *          asked for, and which use case it read from the message.
  */
 export function retrieveStock({ laptops, customer = '', limit = PROMPT_STOCK_LIMIT }) {
   if (!laptops.length) return { items: [], reason: 'empty catalogue', asked: '' };
@@ -118,19 +118,21 @@ export function retrieveStock({ laptops, customer = '', limit = PROMPT_STOCK_LIM
   }
 
   // 3. the use they described (gaming, design, programming, study) decides the shortlist: only machines that
-  //    actually suit it, so a workstation card is never offered for gaming just because it is cheap
+  //    actually suit it, so a workstation card is never offered for gaming just because it is cheap.
+  //    `matches` is everything the customer's own words allowed (budget, RAM, card, brand), so a machine that
+  //    reaches the shortlist can never contradict a filter the answer states.
   const use = useOf(customer);
-  const inBudget = (l) => !budget || (l.price <= (range.max || Infinity) && l.price >= (range.min || 0));
-  const useFit = use ? laptops.filter((l) => use.want(l) && inBudget(l)) : [];
+  const useFit = use ? matches.filter((l) => use.want(l)) : [];
   if (useFit.length) {
     picked.clear();
     reasons.length = 0;
-    add(onePerModel(useFit).sort((a, b) => a.price - b.price), `fits "${use.id}"`, 8);
-    // fewer than three that suit it: top up with the cheapest machines inside the budget so Robin still has
-    // three real options to choose between
-    if (picked.size < 4) {
-      add(onePerModel(laptops.filter(inBudget)).sort((a, b) => a.price - b.price), 'inside the budget', 4);
-    }
+    // a spread over the price bands of the qualifying set, cheapest first: the model sees what the low end and the
+    // top of the range buy instead of only the cheapest rows
+    add(spread(useFit, 8), `fits "${use.id}"`, 8);
+    // fewer than three that suit it: top up from everything the customer's words allowed, so Robin still has
+    // three real options. Three that suit it are enough, and topping up a gaming shortlist with the workstations
+    // that share the "dedicated GPU" wording is exactly the mistake this branch exists to avoid.
+    if (picked.size < 3) add(spread(matches, 3), 'inside what the customer asked for', 3);
   }
 
   // 4. no use named, or nothing suits it: a spread over the price range. A named model already answers the
@@ -153,5 +155,5 @@ export function retrieveStock({ laptops, customer = '', limit = PROMPT_STOCK_LIM
     .slice(0, limit)
     .map(({ l }) => l);
 
-  return { items, reason: reasons.join(', ') || 'default', asked: asked.join('/') };
+  return { items, reason: reasons.join(', ') || 'default', asked: asked.join('/'), use: use?.id ?? null };
 }
